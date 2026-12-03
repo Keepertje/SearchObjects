@@ -22,8 +22,8 @@ export interface SceneRenderer {
 }
 
 type RenderLayer =
-  | { kind: "target"; zIndex: number; item: TargetPlacement }
-  | { kind: "cutout"; zIndex: number; item: ForegroundCutout };
+  | { kind: "target"; zIndex: number; target: TargetPlacement }
+  | { kind: "cutout"; zIndex: number; cutout: ForegroundCutout };
 
 function applyShadowPreset(
   ctx: CanvasRenderingContext2D,
@@ -70,15 +70,15 @@ export function createSceneRenderer(
 
   const { scene, images } = loadedScene;
   const layers: RenderLayer[] = [
-    ...scene.targets.map((item) => ({
+    ...scene.targets.map((target) => ({
       kind: "target" as const,
-      zIndex: item.zIndex,
-      item,
+      zIndex: target.zIndex,
+      target,
     })),
-    ...scene.cutouts.map((item) => ({
+    ...scene.cutouts.map((cutout) => ({
       kind: "cutout" as const,
-      zIndex: item.zIndex,
-      item,
+      zIndex: cutout.zIndex,
+      cutout,
     })),
   ].sort((a, b) => a.zIndex - b.zIndex);
 
@@ -124,22 +124,23 @@ export function createSceneRenderer(
 
     // 2. Layered Target sprites and foreground cutouts sorted by zIndex
     for (const layer of layers) {
-      const sprite = images.get(layer.item.sprite);
+      const placement = layer.kind === "target" ? layer.target : layer.cutout;
+      const sprite = images.get(placement.sprite);
       if (!sprite) continue;
 
-      const cx = layer.item.x * scene.width;
-      const cy = layer.item.y * scene.height;
-      const w = layer.item.width * scene.width;
-      const h = layer.item.height * scene.height;
+      const cx = placement.x * scene.width;
+      const cy = placement.y * scene.height;
+      const w = placement.width * scene.width;
+      const h = placement.height * scene.height;
 
       context.save();
       context.translate(cx, cy);
 
       if (layer.kind === "target") {
-        if (layer.item.rotation !== 0) {
-          context.rotate((layer.item.rotation * Math.PI) / 180);
+        if (layer.target.rotation !== 0) {
+          context.rotate((layer.target.rotation * Math.PI) / 180);
         }
-        applyShadowPreset(context, layer.item.shadowPreset);
+        applyShadowPreset(context, layer.target.shadowPreset);
       }
 
       context.drawImage(sprite, -w / 2, -h / 2, w, h);

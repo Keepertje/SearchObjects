@@ -147,6 +147,27 @@ describe("createCameraEngine", () => {
     const freshTap = engine.onPointerUp(3, 195, 422);
     expect(freshTap.tap).not.toBeNull();
   });
+
+  it("re-anchors pinch geometry smoothly when transitioning from 3 fingers down to 2", () => {
+    const engine = createCameraEngine({
+      sceneWidth: 3072,
+      sceneHeight: 4096,
+      viewportWidth: 390,
+      viewportHeight: 844,
+    });
+
+    engine.onPointerDown(1, 100, 400);
+    engine.onPointerDown(2, 200, 400);
+    engine.onPointerDown(3, 350, 400);
+
+    // Lift pointer 1; remaining pointers are 2 (200, 400) and 3 (350, 400), distance = 150
+    engine.onPointerUp(1, 100, 400);
+    const scaleAfterRelease = engine.state.scale;
+
+    // Tiny move on pointer 3 (zero distance change) should not cause a scale jump
+    engine.onPointerMove(3, 350, 400);
+    expect(engine.state.scale).toBeCloseTo(scaleAfterRelease, 6);
+  });
 });
 
 describe("hitTestTargets", () => {

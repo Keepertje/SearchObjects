@@ -58,7 +58,6 @@ export interface CameraEngine {
   onPointerUp(pointerId: number, x: number, y: number): PointerEventResult;
   onPointerCancel(pointerId: number): PointerEventResult;
   onWheel(deltaY: number, screenX: number, screenY: number): void;
-  focusOnNormalized(nx: number, ny: number, targetZoomMultiplier: number): void;
 }
 
 interface ActivePointer {
@@ -242,6 +241,15 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     };
   }
 
+  function anchorPinch(): void {
+    const g = getPinchGeometry();
+    pinchStartDist = g.dist;
+    pinchStartScale = state.scale;
+    const sceneMid = screenToScene(g.midX, g.midY);
+    pinchSceneMidX = sceneMid.x;
+    pinchSceneMidY = sceneMid.y;
+  }
+
   function onPointerDown(
     pointerId: number,
     x: number,
@@ -253,12 +261,7 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     } else if (activePointers.size >= 2) {
       multiTouchLatched = true;
       mode = "pinching";
-      const g = getPinchGeometry();
-      pinchStartDist = g.dist;
-      pinchStartScale = state.scale;
-      const sceneMid = screenToScene(g.midX, g.midY);
-      pinchSceneMidX = sceneMid.x;
-      pinchSceneMidY = sceneMid.y;
+      anchorPinch();
     }
     return { mode, tap: null };
   }
@@ -297,6 +300,18 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     return { mode, tap: null };
   }
 
+  function transitionAfterPointerRelease(): void {
+    if (activePointers.size === 0) {
+      mode = "idle";
+      multiTouchLatched = false;
+    } else if (activePointers.size === 1) {
+      mode = "dragging";
+    } else {
+      mode = "pinching";
+      anchorPinch();
+    }
+  }
+
   function onPointerUp(
     pointerId: number,
     x: number,
@@ -318,50 +333,19 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
       }
     }
 
-    if (activePointers.size === 0) {
-      mode = "idle";
-      multiTouchLatched = false;
-    } else if (activePointers.size === 1) {
-      mode = "dragging";
-    }
+    transitionAfterPointerRelease();
     return { mode, tap };
   }
 
   function onPointerCancel(pointerId: number): PointerEventResult {
     activePointers.delete(pointerId);
-    if (activePointers.size === 0) {
-      mode = "idle";
-      multiTouchLatched = false;
-    } else if (activePointers.size === 1) {
-      mode = "dragging";
-    }
+    transitionAfterPointerRelease();
     return { mode, tap: null };
   }
 
   function onWheel(deltaY: number, screenX: number, screenY: number): void {
     const factor = Math.exp(-deltaY * 0.0022);
     zoomAtScreenPoint(state.scale * factor, screenX, screenY);
-  }
-
-  function focusOnNormalized(
-    nx: number,
-    ny: number,
-    targetZoomMultiplier: number,
-  ): void {
-    const targetScale = clamp(
-      state.minScale * targetZoomMultiplier,
-      state.minScale,
-      state.maxScale,
-    );
-    const usableH = Math.max(1, viewportHeight - topInset - bottomInset);
-    const centerX = viewportWidth / 2;
-    const centerY = topInset + usableH / 2;
-    const ix = nx * sceneWidth;
-    const iy = ny * sceneHeight;
-    state.scale = targetScale;
-    state.offsetX = centerX - ix * state.scale;
-    state.offsetY = centerY - iy * state.scale;
-    clampOffsets();
   }
 
   recomputeBounds(true);
@@ -379,6 +363,5 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     onPointerUp,
     onPointerCancel,
     onWheel,
-    focusOnNormalized,
   };
 }

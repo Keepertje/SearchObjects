@@ -48,9 +48,9 @@ async function decodeWithImageElement(url: string): Promise<HTMLImageElement> {
 }
 
 async function decodeImageOffscreen(url: string): Promise<CanvasImageSource> {
-  // Prefer createImageBitmap on raster blobs for off-main-thread decoding;
-  // fall back cleanly to HTMLImageElement + img.decode() (required for SVGs in WebKit/Safari).
-  if (typeof createImageBitmap === "function") {
+  // SVGs are decoded directly via HTMLImageElement + img.decode() to avoid
+  // a redundant fetch and WebKit createImageBitmap SVG limitations.
+  if (typeof createImageBitmap === "function" && !/\.svg(?:$|\?)/i.test(url)) {
     try {
       const response = await fetch(url);
       if (!response.ok) {
@@ -68,6 +68,14 @@ async function decodeImageOffscreen(url: string): Promise<CanvasImageSource> {
   return decodeWithImageElement(url);
 }
 
+async function fetchJson(url: string, label: string): Promise<unknown> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch ${label} (${response.status}): ${url}`);
+  }
+  return response.json();
+}
+
 export async function loadScene(
   options: LoadSceneOptions = {},
 ): Promise<LoadedScene> {
@@ -76,13 +84,9 @@ export async function loadScene(
 
   // Step 1: Fetch & validate Scene index manifest
   const indexUrl = resolveAssetUrl(baseUrl, "scenes/index.json");
-  const indexResponse = await fetch(indexUrl);
-  if (!indexResponse.ok) {
-    throw new Error(
-      `Failed to fetch Scene index (${indexResponse.status}): ${indexUrl}`,
-    );
-  }
-  const indexManifest = validateSceneIndex(await indexResponse.json());
+  const indexManifest = validateSceneIndex(
+    await fetchJson(indexUrl, "Scene index"),
+  );
 
   const targetSceneId = options.sceneId ?? indexManifest.defaultSceneId;
   const entry = indexManifest.scenes.find((s) => s.id === targetSceneId);
@@ -92,16 +96,15 @@ export async function loadScene(
 
   // Step 2: Fetch & validate Scene definition
   const sceneUrl = resolveAssetUrl(baseUrl, entry.manifestUrl);
-  const sceneResponse = await fetch(sceneUrl);
-  if (!sceneResponse.ok) {
-    throw new Error(
-      `Failed to fetch Scene manifest (${sceneResponse.status}): ${sceneUrl}`,
-    );
-  }
-  const scene = validateSceneDefinition(await sceneResponse.json());
+  const scene = validateSceneDefinition(
+    await fetchJson(sceneUrl, "Scene manifest"),
+  );
 
   // Step 3: Collect unique image asset paths and decode off-screen with progress reporting
   const assetPaths = new Set<string>([scene.background]);
+  for (const entry of scene.trayEntries) {
+    assetPaths.add(entry.thumbnail);
+  }
   for (const target of scene.targets) {
     assetPaths.add(target.sprite);
   }

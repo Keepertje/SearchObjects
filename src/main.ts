@@ -1,5 +1,9 @@
 import "./styles.css";
-import { createCameraEngine, hitTestTargets } from "./engine/camera.ts";
+import {
+  type GestureMode,
+  createCameraEngine,
+  hitTestTargets,
+} from "./engine/camera.ts";
 import { loadScene } from "./loader/sceneLoader.ts";
 import { createSceneRenderer } from "./renderer/sceneRenderer.ts";
 
@@ -43,7 +47,7 @@ async function bootstrap(): Promise<void> {
     const renderer = createSceneRenderer(canvas, loadedScene, camera);
     renderer.resize(window.innerWidth, window.innerHeight);
 
-    const updateCursor = (mode: string): void => {
+    const updateCursor = (mode: GestureMode): void => {
       canvas.classList.toggle("dragging", mode === "dragging");
     };
 
