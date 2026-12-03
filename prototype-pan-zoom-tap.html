@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>PROTOTYPE — Mobile Pan, Zoom, Tap & Target Tray Feel</title>
+  <style>
+    :root {
+      --bg: #2a211c;
+      --surface: rgba(255, 250, 242, 0.94);
+      --surface-solid: #fffaf2;
+      --ink: #2c1e16;
+      --muted: #6e5849;
+      --accent: #d96b38;
+      --accent-soft: #fde8dc;
+      --border: rgba(44, 30, 22, 0.14);
+      --tray-height: 92px;
+      --topbar-height: 52px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    /* Full-screen canvas behind HUD */
+    #sceneCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    #sceneCanvas.dragging {
+      cursor: grabbing;
+    }
+
+    /* Top bar */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: calc(var(--topbar-height) + env(safe-area-inset-top));
+      padding: env(safe-area-inset-top) 12px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .pill-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button.pill {
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    button.pill:active {
+      transform: scale(0.95);
+    }
+    button.pill:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    button.pill.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .proto-badge {
+      background: #1f2937;
+      color: #fef3c7;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    /* Collapsible Question + Live State / Tuning Drawer */
+    .drawer {
+      position: fixed;
+      top: calc(var(--topbar-height) + env(safe-area-inset-top) + 8px);
+      right: 12px;
+      left: 12px;
+      max-width: 380px;
+      margin-left: auto;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      z-index: 30;
+      font-size: 13px;
+      line-height: 1.45;
+      max-height: calc(100vh - var(--topbar-height) - var(--tray-height) - 40px);
+      overflow-y: auto;
+      touch-action: pan-y;
+    }
+    .drawer.hidden {
+      display: none;
+    }
+    .drawer h2 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .drawer p {
+      margin: 0 0 10px;
+      color: var(--muted);
+    }
+
+    .state-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .state-card {
+      background: #f6efe6;
+      border-radius: 10px;
+      padding: 7px 9px;
+    }
+    .state-card .label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .state-card .val {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .control-row {
+      margin-bottom: 10px;
+    }
+    .control-row label {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .control-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Live mini state pill at bottom-left above tray */
+    .gesture-toast {
+      position: fixed;
+      left: 12px;
+      bottom: calc(var(--tray-height) + env(safe-area-inset-bottom) + 10px);
+      background: rgba(34, 24, 18, 0.78);
+      color: #fffaf2;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 15;
+      max-width: calc(100% - 24px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Bottom Target Tray */
+    .tray-wrap {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(var(--tray-height) + env(safe-area-inset-bottom));
+      padding-bottom: env(safe-area-inset-bottom);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      z-index: 25;
+      display: flex;
+      align-items: center;
+    }
+
+    .tray {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      width: 100%;
+      height: 100%;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-x;
+      scrollbar-width: none;
+    }
+    .tray::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tray-slot {
+      flex: 0 0 auto;
+      width: 72px;
+      height: 74px;
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      position: relative;
+      transition: transform 0.28s ease, opacity 0.28s ease, width 0.28s ease, margin 0.28s ease;
+      pointer-events: none; /* Display-only so swiping scrolls cleanly */
+    }
+    .tray-slot.pinned {
+      border-color: #d96b38;
+      background: #fff7f2;
+    }
+    .tray-slot.found-anim {
+      border-color: #2f9e44;
+      background: #ebfbee;
+      transform: scale(0.85);
+      opacity: 0;
+      width: 0;
+      padding: 0;
+      border-width: 0;
+      margin-left: -10px;
+      overflow: hidden;
+    }
+
+    .tray-slot canvas {
+      width: 44px;
+      height: 44px;
+      display: block;
+    }
+    .tray-slot .slot-name {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--ink);
+      text-align: center;
+      line-height: 1.1;
+      margin-top: 2px;
+      max-width: 66px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .count-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 5px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+
+    /* Welcome card */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(34, 24, 18, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 40;
+    }
+    .modal-backdrop.hidden {
+      display: none;
+    }
+    .modal-card {
+      background: var(--surface-solid);
+      border-radius: 22px;
+      padding: 22px 20px;
+      max-width: 340px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+    }
+    .modal-card h1 {
+      margin: 8px 0 6px;
+      font-size: 20px;
+    }
+    .modal-card p {
+      margin: 0 0 16px;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+    }
+    .btn-secondary {
+      background: #f1e6da;
+      color: var(--ink);
+      border: none;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="sceneCanvas"></canvas>
+
+  <!-- Top Bar -->
+  <div class="topbar">
+    <div class="pill-group">
+      <div class="pill" id="progressPill">0 / 18</div>
+      <span class="proto-badge">Prototype</span>
+    </div>
+    <div class="pill-group">
+      <button class="pill" id="hintBtn">Hint</button>
+      <button class="pill" id="resetBtn">Reset</button>
+      <button class="pill" id="tuneBtn">Tune</button>
+    </div>
+  </div>
+
+  <!-- Question + Live State + Tuning Drawer -->
+  <div class="drawer hidden" id="tuneDrawer">
+    <h2>
+      <span>Pan, Zoom &amp; Tap Prototype</span>
+      <button id="closeDrawerBtn" style="border:none;background:none;font-size:18px;cursor:pointer;">✕</button>
+    </h2>
+    <p>
+      <strong>Question:</strong> Does a viewport-sized HTML5 <code>&lt;canvas&gt;</code> + Pointer Events camera feel crisp and effortless for pinch-zooming a <code>3072×4096</code> bakery <strong>Scene</strong>, distinguishing taps from drags/pinches, forgiving small-target taps, and scrolling the bottom <strong>Target Tray</strong> on a phone?
+    </p>
+
+    <div class="state-grid">
+      <div class="state-card">
+        <div class="label">Gesture Mode</div>
+        <div class="val" id="stMode">idle</div>
+      </div>
+      <div class="state-card">
+        <div class="label">Zoom</div>
+        <div class="val" id="stZoom">1.00×</div>
+      </div>
+      <div class="state-card">
+        <div class="label">Active Fingers</div>
+        <div class="val" id="stPointers">0</div>
+      </div>
+      <div class="state-card">
+        <div class="label">Last Action</div>
+        <div class="val" id="stLast">Ready</div>
+      </div>
+    </div>
+
+    <div class="control-row">
+      <label><span>Tap vs. Drag Slop</span><span id="slopVal">9 px</span></label>
+      <input type="range" id="slopSlider" min="4" max="20" step="1" value="9" />
+    </div>
+
+    <div class="control-row">
+      <label><span>Min Finger Tap Box</span><span id="padVal">44 px</span></label>
+      <input type="range" id="padSlider" min="24" max="64" step="2" value="44" />
+    </div>
+
+    <div class="control-row">
+      <label><span>Max Zoom</span><span id="maxZoomVal">4.0×</span></label>
+      <input type="range" id="maxZoomSlider" min="2.5" max="6" step="0.5" value="4" />
+    </div>
+
+    <div class="toggle-row">
+      <span><strong>Show forgiving tap boxes</strong> (debug)</span>
+      <input type="checkbox" id="debugToggle" />
+    </div>
+    <div class="toggle-row">
+      <span><strong>Show foreground cutouts</strong> (peeking)</span>
+      <input type="checkbox" id="cutoutsToggle" checked />
+    </div>
+  </div>
+
+  <!-- Live gesture readout pill -->
+  <div class="gesture-toast" id="gestureToast">Pinch or scroll to zoom · Drag to pan · Tap Targets to find</div>
+
+  <!-- Bottom Target Tray -->
+  <div class="tray-wrap">
+    <div class="tray" id="targetTray"></div>
+  </div>
+
+  <!-- Welcome Card -->
+  <div class="modal-backdrop" id="welcomeModal">
+    <div class="modal-card">
+      <span class="proto-badge">Throwaway Prototype</span>
+      <h1>Cozy Village Bakery</h1>
+      <p>
+        Test pinch-to-zoom, dragging, tapping small <strong>Targets</strong> (including 3 <strong>Louise</strong> &amp; 3 <strong>Thelma</strong> peeking behind bakery props), and swiping the bottom <strong>Target Tray</strong>.
+      </p>
+      <button class="btn-primary" id="startBtn">Play Prototype</button>
+    </div>
+  </div>
+
+  <!-- Completion Overlay -->
+  <div class="modal-backdrop hidden" id="completeModal">
+    <div class="modal-card">
+      <h1>All 18 Targets Found!</h1>
+      <p>Louise and Thelma are thrilled! All 12 Hidden Objects and 6 hedgehogs located.</p>
+      <button class="btn-primary" id="playAgainBtn">Play Again</button>
+      <button class="btn-secondary" id="admireBtn">Admire Scene</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- PORTABLE PURE LOGIC MODULE (Zero DOM references — liftable to real app) -->
+  <!-- ===================================================================== -->
+  <script id="portable-camera-hit-engine">
+    /**
+     * Pure camera, gesture disambiguation, and forgiving hit-test engine.
+     * Coordinates:
+     * - Scene space: [0 .. sceneWidth] x [0 .. sceneHeight]
+     * - Normalized space: [0 .. 1] x [0 .. 1]
+     * - Screen space: CSS pixels relative to the viewport
+     */
+    function createCameraEngine(config) {
+      const state = {
+        sceneWidth: config.sceneWidth,
+        sceneHeight: config.sceneHeight,
+        viewportWidth: config.viewportWidth,
+        viewportHeight: config.viewportHeight,
+        topInset: config.topInset || 0,
+        bottomInset: config.bottomInset || 0,
+        maxZoomMultiplier: config.maxZoomMultiplier || 4.0,
+        tapSlopPx: config.tapSlopPx || 9,
+
+        // Camera transform: screenX = sceneX * scale + offsetX
+        minScale: 1,
+        maxScale: 4,
+        scale: 1,
+        offsetX: 0,
+        offsetY: 0,
+
+        // Pointer state machine
+        activePointers: new Map(), // pointerId -> { x, y, startX, startY }
+        mode: "idle", // "idle" | "potential-tap" | "dragging" | "pinching"
+        multiTouchLatched: false,
+        pinchStartDist: 0,
+        pinchStartScale: 1,
+        pinchSceneMidX: 0,
+        pinchSceneMidY: 0,
+      };
+
+      function recomputeBounds(resetCamera) {
+        const usableW = Math.max(1, state.viewportWidth);
+        const usableH = Math.max(1, state.viewportHeight - state.topInset - state.bottomInset);
+        const fitScale = Math.min(usableW / state.sceneWidth, usableH / state.sceneHeight);
+        state.minScale = fitScale;
+        state.maxScale = fitScale * state.maxZoomMultiplier;
+        if (resetCamera) {
+          state.scale = fitScale;
+          state.offsetX = (state.viewportWidth - state.sceneWidth * state.scale) / 2;
+          state.offsetY = state.topInset + (usableH - state.sceneHeight * state.scale) / 2;
+        } else {
+          state.scale = clamp(state.scale, state.minScale, state.maxScale);
+          clampOffsets();
+        }
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function clampOffsets() {
+        const usableH = Math.max(1, state.viewportHeight - state.topInset - state.bottomInset);
+        const drawnW = state.sceneWidth * state.scale;
+        const drawnH = state.sceneHeight * state.scale;
+
+        if (drawnW <= state.viewportWidth) {
+          state.offsetX = (state.viewportWidth - drawnW) / 2;
+        } else {
+          state.offsetX = clamp(state.offsetX, state.viewportWidth - drawnW, 0);
+        }
+
+        if (drawnH <= usableH) {
+          state.offsetY = state.topInset + (usableH - drawnH) / 2;
+        } else {
+          const minY = state.topInset + usableH - drawnH;
+          const maxY = state.topInset;
+          state.offsetY = clamp(state.offsetY, minY, maxY);
+        }
+      }
+
+      function screenToScene(sx, sy) {
+        return {
+          x: (sx - state.offsetX) / state.scale,
+          y: (sy - state.offsetY) / state.scale,
+        };
+      }
+
+      function sceneToScreen(ix, iy) {
+        return {
+          x: ix * state.scale + state.offsetX,
+          y: iy * state.scale + state.offsetY,
+        };
+      }
+
+      function zoomAtScreenPoint(newScale, sx, sy) {
+        const clamped = clamp(newScale, state.minScale, state.maxScale);
+        const before = screenToScene(sx, sy);
+        state.scale = clamped;
+        state.offsetX = sx - before.x * state.scale;
+        state.offsetY = sy - before.y * state.scale;
+        clampOffsets();
+      }
+
+      function getPinchGeometry() {
+        const pts = Array.from(state.activePointers.values());
+        const dx = pts[1].x - pts[0].x;
+        const dy = pts[1].y - pts[0].y;
+        return {
+          dist: Math.hypot(dx, dy) || 1,
+          midX: (pts[0].x + pts[1].x) / 2,
+          midY: (pts[0].y + pts[1].y) / 2,
+        };
+      }
+
+      function onPointerDown(id, x, y) {
+        state.activePointers.set(id, { x, y, startX: x, startY: y });
+        if (state.activePointers.size === 1 && !state.multiTouchLatched) {
+          state.mode = "potential-tap";
+        } else if (state.activePointers.size >= 2) {
+          state.multiTouchLatched = true;
+          state.mode = "pinching";
+          const g = getPinchGeometry();
+          state.pinchStartDist = g.dist;
+          state.pinchStartScale = state.scale;
+          const sceneMid = screenToScene(g.midX, g.midY);
+          state.pinchSceneMidX = sceneMid.x;
+          state.pinchSceneMidY = sceneMid.y;
+        }
+        return { mode: state.mode };
+      }
+
+      function onPointerMove(id, x, y) {
+        const prev = state.activePointers.get(id);
+        if (!prev) return { mode: state.mode };
+        const dx = x - prev.x;
+        const dy = y - prev.y;
+        prev.x = x;
+        prev.y = y;
+
+        if (state.activePointers.size >= 2) {
+          state.mode = "pinching";
+          const g = getPinchGeometry();
+          const factor = g.dist / state.pinchStartDist;
+          state.scale = clamp(state.pinchStartScale * factor, state.minScale, state.maxScale);
+          state.offsetX = g.midX - state.pinchSceneMidX * state.scale;
+          state.offsetY = g.midY - state.pinchSceneMidY * state.scale;
+          clampOffsets();
+        } else if (state.activePointers.size === 1) {
+          const totalMoved = Math.hypot(x - prev.startX, y - prev.startY);
+          if (state.mode === "potential-tap" && totalMoved > state.tapSlopPx) {
+            state.mode = "dragging";
+          }
+          if (state.mode === "dragging" || state.multiTouchLatched) {
+            state.offsetX += dx;
+            state.offsetY += dy;
+            clampOffsets();
+          }
+        }
+        return { mode: state.mode };
+      }
+
+      function onPointerUp(id, x, y) {
+        const ptr = state.activePointers.get(id);
+        state.activePointers.delete(id);
+
+        let tap = null;
+        if (
+          ptr &&
+          state.activePointers.size === 0 &&
+          !state.multiTouchLatched &&
+          state.mode === "potential-tap"
+        ) {
+          const moved = Math.hypot(x - ptr.startX, y - ptr.startY);
+          if (moved <= state.tapSlopPx) {
+            tap = { screenX: x, screenY: y, scene: screenToScene(x, y) };
+          }
+        }
+
+        if (state.activePointers.size === 0) {
+          state.mode = "idle";
+          state.multiTouchLatched = false;
+        } else if (state.activePointers.size === 1) {
+          // Stay latched so releasing second finger after pinch never fires a tap
+          state.mode = "dragging";
+        }
+        return { mode: state.mode, tap };
+      }
+
+      function onWheel(deltaY, x, y) {
+        const factor = Math.exp(-deltaY * 0.0022);
+        zoomAtScreenPoint(state.scale * factor, x, y);
+      }
+
+      function focusOnNormalized(nx, ny, targetZoomMultiplier) {
+        const targetScale = clamp(
+          state.minScale * targetZoomMultiplier,
+          state.minScale,
+          state.maxScale
+        );
+        const usableH = state.viewportHeight - state.topInset - state.bottomInset;
+        const centerX = state.viewportWidth / 2;
+        const centerY = state.topInset + usableH / 2;
+        const ix = nx * state.sceneWidth;
+        const iy = ny * state.sceneHeight;
+        state.scale = targetScale;
+        state.offsetX = centerX - ix * state.scale;
+        state.offsetY = centerY - iy * state.scale;
+        clampOffsets();
+      }
+
+      recomputeBounds(true);
+
+      return {
+        state,
+        recomputeBounds,
+        screenToScene,
+        sceneToScreen,
+        zoomAtScreenPoint,
+        onPointerDown,
+        onPointerMove,
+        onPointerUp,
+        onWheel,
+        focusOnNormalized,
+      };
+    }
+
+    /**
+     * Forgiving sprite bounding-box hit test with minimum finger-friendly padding
+     * and closest-center tie-breaking.
+     */
+    function hitTestTargets(tapScreenX, tapScreenY, targets, camera, minFingerBoxPx) {
+      const candidates = [];
+      for (const t of targets) {
+        if (t.found) continue;
+        const cx = t.nx * camera.state.sceneWidth;
+        const cy = t.ny * camera.state.sceneHeight;
+        const w = t.nw * camera.state.sceneWidth;
+        const h = t.nh * camera.state.sceneHeight;
+
+        const screenCenter = camera.sceneToScreen(cx, cy);
+        const screenW = Math.max(w * camera.state.scale, minFingerBoxPx);
+        const screenH = Math.max(h * camera.state.scale, minFingerBoxPx);
+
+        const halfW = screenW / 2;
+        const halfH = screenH / 2;
+        const dx = tapScreenX - screenCenter.x;
+        const dy = tapScreenY - screenCenter.y;
+
+        if (Math.abs(dx) <= halfW && Math.abs(dy) <= halfH) {
+          candidates.push({
+            target: t,
+            distSq: dx * dx + dy * dy,
+          });
+        }
+      }
+
+      if (candidates.length === 0) return null;
+      candidates.sort((a, b) => a.distSq - b.distSq);
+      return candidates[0].target;
+    }
+  </script>
+
+  <!-- ===================================================================== -->
+  <!-- THROWAWAY PROTOTYPE SHELL (Procedural 3072×4096 Scene + UI + Render)  -->
+  <!-- ===================================================================== -->
+  <script>
+    const SCENE_W = 3072;
+    const SCENE_H = 4096;
+
+    // 1. Define the 18 Targets (12 Hidden Objects + 3 Louise + 3 Thelma)
+    // Intentionally place two objects close together (cupcake + piping bag) to test overlap tie-breaking.
+    const TRAY_ENTRIES = [
+      { id: "louise", label: "Louise", pinned: true, total: 3, icon: "louise" },
+      { id: "thelma", label: "Thelma", pinned: true, total: 3, icon: "thelma" },
+      { id: "rolling-pin", label: "Rolling Pin", total: 1, icon: "rolling-pin" },
+      { id: "oven-mitt", label: "Oven Mitt", total: 1, icon: "oven-mitt" },
+      { id: "honey-jar", label: "Honey Jar", total: 1, icon: "honey-jar" },
+      { id: "egg-timer", label: "Egg Timer", total: 1, icon: "egg-timer" },
+      { id: "whisk", label: "Metal Whisk", total: 1, icon: "whisk" },
+      { id: "cupcake", label: "Cupcake", total: 1, icon: "cupcake" },
+      { id: "teapot", label: "Teapot", total: 1, icon: "teapot" },
+      { id: "pretzel", label: "Pretzel", total: 1, icon: "pretzel" },
+      { id: "piping-bag", label: "Piping Bag", total: 1, icon: "piping-bag" },
+      { id: "recipe-book", label: "Recipe Book", total: 1, icon: "recipe-book" },
+      { id: "milk-bottle", label: "Milk Bottle", total: 1, icon: "milk-bottle" },
+      { id: "kitchen-scale", label: "Scale", total: 1, icon: "kitchen-scale" },
+    ];
+
+    function createInitialTargets() {
+      return [
+        // 3 Louise (grey hedgehog, white toque, sky-blue gingham apron)
+        { id: "louise-1", trayId: "louise", label: "Louise (Flour Sack)", icon: "louise", nx: 0.22, ny: 0.29, nw: 0.065, nh: 0.055, z: 10 },
+        { id: "louise-2", trayId: "louise", label: "Louise (Rolling Dough)", icon: "louise", nx: 0.54, ny: 0.25, nw: 0.065, nh: 0.055, z: 10 },
+        { id: "louise-3", trayId: "louise", label: "Louise (Cake Boxes)", icon: "louise", nx: 0.80, ny: 0.56, nw: 0.065, nh: 0.055, z: 10 },
+        // 3 Thelma (brown hedgehog, berry-red bandana, striped apron)
+        { id: "thelma-1", trayId: "thelma", label: "Thelma (Bread Basket)", icon: "thelma", nx: 0.28, ny: 0.58, nw: 0.065, nh: 0.055, z: 10 },
+        { id: "thelma-2", trayId: "thelma", label: "Thelma (Pastry Case)", icon: "thelma", nx: 0.62, ny: 0.51, nw: 0.065, nh: 0.055, z: 10 },
+        { id: "thelma-3", trayId: "thelma", label: "Thelma (Jam Jars)", icon: "thelma", nx: 0.77, ny: 0.22, nw: 0.065, nh: 0.055, z: 10 },
+        // 12 Hidden Objects
+        { id: "rolling-pin", trayId: "rolling-pin", label: "Rolling Pin", icon: "rolling-pin", nx: 0.38, ny: 0.21, nw: 0.070, nh: 0.032, z: 10 },
+        { id: "oven-mitt", trayId: "oven-mitt", label: "Oven Mitt", icon: "oven-mitt", nx: 0.14, ny: 0.17, nw: 0.052, nh: 0.045, z: 10 },
+        { id: "honey-jar", trayId: "honey-jar", label: "Honey Jar", icon: "honey-jar", nx: 0.87, ny: 0.34, nw: 0.048, nh: 0.046, z: 10 },
+        { id: "egg-timer", trayId: "egg-timer", label: "Egg Timer", icon: "egg-timer", nx: 0.45, ny: 0.36, nw: 0.042, nh: 0.042, z: 10 },
+        { id: "whisk", trayId: "whisk", label: "Metal Whisk", icon: "whisk", nx: 0.63, ny: 0.16, nw: 0.036, nh: 0.055, z: 10 },
+        // Intentionally close pair to test tie-breaking!
+        { id: "cupcake", trayId: "cupcake", label: "Cupcake", icon: "cupcake", nx: 0.47, ny: 0.56, nw: 0.044, nh: 0.042, z: 10 },
+        { id: "piping-bag", trayId: "piping-bag", label: "Piping Bag", icon: "piping-bag", nx: 0.52, ny: 0.58, nw: 0.052, nh: 0.044, z: 10 },
+        { id: "teapot", trayId: "teapot", label: "Teapot", icon: "teapot", nx: 0.26, ny: 0.79, nw: 0.060, nh: 0.048, z: 10 },
+        { id: "pretzel", trayId: "pretzel", label: "Pretzel", icon: "pretzel", nx: 0.41, ny: 0.66, nw: 0.056, nh: 0.042, z: 10 },
+        { id: "recipe-book", trayId: "recipe-book", label: "Recipe Book", icon: "recipe-book", nx: 0.72, ny: 0.78, nw: 0.064, nh: 0.048, z: 10 },
+        { id: "milk-bottle", trayId: "milk-bottle", label: "Milk Bottle", icon: "milk-bottle", nx: 0.16, ny: 0.45, nw: 0.036, nh: 0.056, z: 10 },
+        { id: "kitchen-scale", trayId: "kitchen-scale", label: "Kitchen Scale", icon: "kitchen-scale", nx: 0.60, ny: 0.85, nw: 0.062, nh: 0.054, z: 10 },
+      ].map((t) => ({ ...t, found: false, popAnim: 0 }));
+    }
+
+    // 4 Foreground cutouts (layered at z=20 in front of peeking Louise & Thelma)
+    const CUTOUTS = [
+      { id: "flour-sack", label: "Flour Sack", nx: 0.22, ny: 0.315, nw: 0.095, nh: 0.06, color: "#efe4cf", stripe: "#c7b299" },
+      { id: "cake-boxes", label: "Cake Boxes", nx: 0.80, ny: 0.585, nw: 0.10, nh: 0.06, color: "#f8d7da", stripe: "#e5989b" },
+      { id: "bread-basket", label: "Bread Basket", nx: 0.28, ny: 0.605, nw: 0.10, nh: 0.055, color: "#c98f4d", stripe: "#9c6628" },
+      { id: "jam-jars", label: "Jam Jars", nx: 0.77, ny: 0.242, nw: 0.095, nh: 0.045, color: "#d64550", stripe: "#f7cad0" },
+    ];
+
+    // 2. Procedurally generate a real 3072×4096 placeholder bakery canvas
+    function buildPlaceholderSceneCanvas() {
+      const c = document.createElement("canvas");
+      c.width = SCENE_W;
+      c.height = SCENE_H;
+      const ctx = c.getContext("2d");
+
+      // Warm storybook cream base
+      ctx.fillStyle = "#f7eedf";
+      ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+      // Helper for cozy cutaway rooms
+      function drawZone(x, y, w, h, floorColor, wallColor, title) {
+        ctx.save();
+        ctx.fillStyle = floorColor;
+        ctx.strokeStyle = "#4a3325";
+        ctx.lineWidth = 10;
+        ctx.fillRect(x, y, w, h);
+
+        // Subtle wooden plank / tile grid (great for judging zoom crispness!)
+        ctx.strokeStyle = "rgba(74, 51, 37, 0.10)";
+        ctx.lineWidth = 3;
+        for (let gx = x + 64; gx < x + w; gx += 64) {
+          ctx.beginPath();
+          ctx.moveTo(gx, y);
+          ctx.lineTo(gx, y + h);
+          ctx.stroke();
+        }
+        for (let gy = y + 64; gy < y + h; gy += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, gy);
+          ctx.lineTo(x + w, gy);
+          ctx.stroke();
+        }
+
+        // Back wall strip
+        ctx.fillStyle = wallColor;
+        ctx.fillRect(x, y, w, 170);
+        ctx.strokeStyle = "#4a3325";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(x, y, w, h);
+
+        // Zone label
+        ctx.fillStyle = "#4a3325";
+        ctx.font = "bold 54px -apple-system, sans-serif";
+        ctx.fillText(title, x + 48, y + 105);
+        ctx.restore();
+      }
+
+      // 4 Bakery zones (matching Issue #2!)
+      drawZone(80, 80, 1900, 1500, "#f3e3c9", "#e5c59e", "BAKING KITCHEN & OVENS");
+      drawZone(2020, 80, 972, 1500, "#ede0cc", "#d8c3a5", "PANTRY SHELVES");
+      drawZone(80, 1630, 2912, 1180, "#f7e8d8", "#f1c7b8", "PASTRY DISPLAY COUNTER");
+      drawZone(80, 2860, 2912, 1156, "#e8efe0", "#cfe0c3", "COZY CAFÉ SEATING NOOK");
+
+      // Draw crisp placeholder bakery furniture (ovens, counters, tables, shelves)
+      function drawProp(x, y, w, h, fill, label) {
+        ctx.save();
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = "#3e271a";
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 28);
+        ctx.fill();
+        ctx.stroke();
+        if (label) {
+          ctx.fillStyle = "rgba(62,39,26,0.55)";
+          ctx.font = "bold 36px -apple-system, sans-serif";
+          ctx.fillText(label, x + 28, y + 58);
+        }
+        ctx.restore();
+      }
+
+      // Kitchen props
+      drawProp(180, 320, 520, 340, "#c87956", "Brick Oven");
+      drawProp(1150, 740, 720, 340, "#d9b382", "Mixing Counter");
+      drawProp(220, 1080, 440, 320, "#e2d4bc", "Flour Area");
+
+      // Pantry shelves
+      for (let i = 0; i < 4; i++) {
+        drawProp(2100, 360 + i * 290, 810, 110, "#b88a5a", i === 0 ? "Jam Shelf" : "");
+      }
+
+      // Pastry counter
+      drawProp(420, 1980, 1980, 460, "#f9f3eb", "Glass Pastry Display Case");
+      drawProp(2480, 1960, 420, 460, "#f4dcd6", "Cake Counter");
+
+      // Café tables
+      const tables = [
+        [520, 3220], [1420, 3240], [2280, 3220], [1820, 3660], [880, 3680]
+      ];
+      for (const [tx, ty] of tables) {
+        ctx.save();
+        ctx.fillStyle = "#e8c49a";
+        ctx.strokeStyle = "#3e271a";
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 190, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Fine resolution ruler in corner so user can inspect 4K crispness when zoomed in
+      ctx.fillStyle = "rgba(62,39,26,0.45)";
+      ctx.font = "600 28px monospace";
+      ctx.fillText("Placeholder 3072×4096 Scene (Clean-line zoom crispness check)", 110, 4055);
+
+      return c;
+    }
+
+    // 3. Crisp vector drawing helper for each Target sprite (shared by Scene & Target Tray)
+    function drawTargetIcon(ctx, icon, w, h) {
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      const r = Math.min(w, h) * 0.42;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#2b1d14";
+      ctx.lineWidth = Math.max(2, r * 0.11);
+
+      if (icon === "louise" || icon === "thelma") {
+        const isLouise = icon === "louise";
+        // Spiky hedgehog body
+        ctx.fillStyle = isLouise ? "#8d99ae" : "#8d5b3e";
+        ctx.beginPath();
+        ctx.arc(0, r * 0.1, r * 0.82, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Face
+        ctx.fillStyle = "#f4dfc8";
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.2, r * 0.56, r * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Eyes + nose
+        ctx.fillStyle = "#2b1d14";
+        ctx.beginPath();
+        ctx.arc(-r * 0.2, r * 0.12, r * 0.08, 0, Math.PI * 2);
+        ctx.arc(r * 0.2, r * 0.12, r * 0.08, 0, Math.PI * 2);
+        ctx.arc(0, r * 0.28, r * 0.10, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outfit headwear
+        if (isLouise) {
+          // White puffy chef's toque
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(-r * 0.28, -r * 0.65, r * 0.28, 0, Math.PI * 2);
+          ctx.arc(0, -r * 0.78, r * 0.34, 0, Math.PI * 2);
+          ctx.arc(r * 0.28, -r * 0.65, r * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Sky-blue apron bib
+          ctx.fillStyle = "#74c0fc";
+          ctx.fillRect(-r * 0.36, r * 0.52, r * 0.72, r * 0.36);
+          ctx.strokeRect(-r * 0.36, r * 0.52, r * 0.72, r * 0.36);
+        } else {
+          // Berry-red polka-dot bandana
+          ctx.fillStyle = "#c92a2a";
+          ctx.beginPath();
+          ctx.arc(0, -r * 0.35, r * 0.58, Math.PI, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#fff";
+          ctx.beginPath();
+          ctx.arc(-r * 0.2, -r * 0.52, r * 0.06, 0, Math.PI * 2);
+          ctx.arc(r * 0.18, -r * 0.56, r * 0.06, 0, Math.PI * 2);
+          ctx.fill();
+          // Cream-and-red apron
+          ctx.fillStyle = "#ff8787";
+          ctx.fillRect(-r * 0.36, r * 0.52, r * 0.72, r * 0.36);
+          ctx.strokeRect(-r * 0.36, r * 0.52, r * 0.72, r * 0.36);
+        }
+      } else {
+        // Distinct silhouette + color per Hidden Object
+        const palette = {
+          "rolling-pin": "#d9a066",
+          "oven-mitt": "#e03131",
+          "honey-jar": "#f59f00",
+          "egg-timer": "#fff3bf",
+          "whisk": "#adb5bd",
+          "cupcake": "#f783ac",
+          "teapot": "#15aabf",
+          "pretzel": "#b06529",
+          "piping-bag": "#fcc2d7",
+          "recipe-book": "#5c7cfa",
+          "milk-bottle": "#e7f5ff",
+          "kitchen-scale": "#63e6be",
+        };
+        ctx.fillStyle = palette[icon] || "#ffd43b";
+        if (icon === "rolling-pin") {
+          ctx.fillRect(-r * 0.6, -r * 0.25, r * 1.2, r * 0.5);
+          ctx.strokeRect(-r * 0.6, -r * 0.25, r * 1.2, r * 0.5);
+          ctx.fillStyle = "#e03131";
+          ctx.fillRect(-r * 0.95, -r * 0.14, r * 0.35, r * 0.28);
+          ctx.strokeRect(-r * 0.95, -r * 0.14, r * 0.35, r * 0.28);
+          ctx.fillRect(r * 0.6, -r * 0.14, r * 0.35, r * 0.28);
+          ctx.strokeRect(r * 0.6, -r * 0.14, r * 0.35, r * 0.28);
+        } else if (icon === "cupcake") {
+          ctx.fillStyle = "#e9c46a";
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.55, 0);
+          ctx.lineTo(r * 0.55, 0);
+          ctx.lineTo(r * 0.4, r * 0.75);
+          ctx.lineTo(-r * 0.4, r * 0.75);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#f783ac";
+          ctx.beginPath();
+          ctx.arc(0, -r * 0.15, r * 0.58, Math.PI, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#e03131";
+          ctx.beginPath();
+          ctx.arc(0, -r * 0.75, r * 0.18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (icon === "pretzel") {
+          ctx.lineWidth = Math.max(4, r * 0.28);
+          ctx.strokeStyle = "#b06529";
+          ctx.beginPath();
+          ctx.arc(-r * 0.3, -r * 0.1, r * 0.45, 0, Math.PI * 2);
+          ctx.arc(r * 0.3, -r * 0.1, r * 0.45, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.roundRect(-r * 0.65, -r * 0.65, r * 1.3, r * 1.3, r * 0.35);
+          ctx.fill();
+          ctx.stroke();
+          // Small inner emblem
+          ctx.fillStyle = "rgba(255,255,255,0.65)";
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 4. App State & Wiring
+    const canvas = document.getElementById("sceneCanvas");
+    const ctx = canvas.getContext("2d");
+    const sceneBg = buildPlaceholderSceneCanvas();
+
+    let targets = createInitialTargets();
+    let admireMode = false;
+    let minFingerBoxPx = 44;
+    let showDebugBoxes = false;
+    let showCutouts = true;
+
+    // Transient visual effects
+    let sparkles = []; // { x, y, t }
+    let misses = [];   // { x, y, t }
+    let hintRing = null; // { nx, ny, startTime }
+    let hintCooldownUntil = 0;
+
+    const camera = createCameraEngine({
+      sceneWidth: SCENE_W,
+      sceneHeight: SCENE_H,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      topInset: 56,
+      bottomInset: 96,
+      maxZoomMultiplier: 4.0,
+      tapSlopPx: 9,
+    });
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      camera.state.viewportWidth = window.innerWidth;
+      camera.state.viewportHeight = window.innerHeight;
+      camera.recomputeBounds(false);
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    // Render Target Tray
+    const trayEl = document.getElementById("targetTray");
+    function renderTray() {
+      trayEl.innerHTML = "";
+      for (const entry of TRAY_ENTRIES) {
+        const remaining = targets.filter((t) => t.trayId === entry.id && !t.found).length;
+        if (remaining === 0) continue;
+
+        const slot = document.createElement("div");
+        slot.className = "tray-slot" + (entry.pinned ? " pinned" : "");
+
+        const thumb = document.createElement("canvas");
+        thumb.width = 88;
+        thumb.height = 88;
+        drawTargetIcon(thumb.getContext("2d"), entry.icon, 88, 88);
+        slot.appendChild(thumb);
+
+        const lbl = document.createElement("div");
+        lbl.className = "slot-name";
+        lbl.textContent = entry.label;
+        slot.appendChild(lbl);
+
+        if (entry.total > 1) {
+          const badge = document.createElement("div");
+          badge.className = "count-badge";
+          badge.textContent = String(remaining);
+          slot.appendChild(badge);
+        }
+
+        trayEl.appendChild(slot);
+      }
+
+      const foundCount = targets.filter((t) => t.found).length;
+      document.getElementById("progressPill").textContent = `${foundCount} / ${targets.length}`;
+    }
+    renderTray();
+
+    // State HUD updater
+    function updateStateReadout(lastMsg) {
+      document.getElementById("stMode").textContent = camera.state.mode;
+      const relZoom = camera.state.scale / camera.state.minScale;
+      document.getElementById("stZoom").textContent = `${relZoom.toFixed(2)}×`;
+      document.getElementById("stPointers").textContent = String(camera.state.activePointers.size);
+      if (lastMsg) {
+        document.getElementById("stLast").textContent = lastMsg;
+        document.getElementById("gestureToast").textContent = `${lastMsg} · Zoom ${relZoom.toFixed(2)}×`;
+      }
+    }
+
+    // Pointer events on canvas
+    canvas.addEventListener("pointerdown", (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      camera.onPointerDown(e.pointerId, e.clientX, e.clientY);
+      updateStateReadout();
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!camera.state.activePointers.has(e.pointerId)) return;
+      const res = camera.onPointerMove(e.pointerId, e.clientX, e.clientY);
+      canvas.classList.toggle("dragging", res.mode === "dragging");
+      updateStateReadout();
+    });
+
+    function handlePointerEnd(e) {
+      if (!camera.state.activePointers.has(e.pointerId)) return;
+      const res = camera.onPointerUp(e.pointerId, e.clientX, e.clientY);
+      canvas.classList.remove("dragging");
+
+      if (res.tap && !admireMode) {
+        const hit = hitTestTargets(res.tap.screenX, res.tap.screenY, targets, camera, minFingerBoxPx);
+        if (hit) {
+          hit.found = true;
+          hit.popAnim = 1.0;
+          sparkles.push({ x: hit.nx * SCENE_W, y: hit.ny * SCENE_H, t: 0 });
+          renderTray();
+          updateStateReadout(`Found: ${hit.label}!`);
+          if (targets.every((t) => t.found)) {
+            setTimeout(() => {
+              document.getElementById("completeModal").classList.remove("hidden");
+            }, 420);
+          }
+        } else {
+          misses.push({ x: res.tap.scene.x, y: res.tap.scene.y, t: 0 });
+          updateStateReadout("Miss (empty spot)");
+        }
+      } else {
+        updateStateReadout(res.mode === "idle" ? "Gesture ended (no false tap)" : undefined);
+      }
+    }
+
+    canvas.addEventListener("pointerup", handlePointerEnd);
+    canvas.addEventListener("pointercancel", handlePointerEnd);
+
+    // Desktop wheel zoom
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      camera.onWheel(e.deltaY, e.clientX, e.clientY);
+      updateStateReadout();
+    }, { passive: false });
+
+    // Top bar & Drawer controls
+    document.getElementById("startBtn").addEventListener("click", () => {
+      document.getElementById("welcomeModal").classList.add("hidden");
+    });
+
+    document.getElementById("tuneBtn").addEventListener("click", () => {
+      const d = document.getElementById("tuneDrawer");
+      d.classList.toggle("hidden");
+      document.getElementById("tuneBtn").classList.toggle("active", !d.classList.contains("hidden"));
+    });
+    document.getElementById("closeDrawerBtn").addEventListener("click", () => {
+      document.getElementById("tuneDrawer").classList.add("hidden");
+      document.getElementById("tuneBtn").classList.remove("active");
+    });
+
+    document.getElementById("slopSlider").addEventListener("input", (e) => {
+      camera.state.tapSlopPx = Number(e.target.value);
+      document.getElementById("slopVal").textContent = `${e.target.value} px`;
+    });
+    document.getElementById("padSlider").addEventListener("input", (e) => {
+      minFingerBoxPx = Number(e.target.value);
+      document.getElementById("padVal").textContent = `${e.target.value} px`;
+    });
+    document.getElementById("maxZoomSlider").addEventListener("input", (e) => {
+      camera.state.maxZoomMultiplier = Number(e.target.value);
+      document.getElementById("maxZoomVal").textContent = `${Number(e.target.value).toFixed(1)}×`;
+      camera.recomputeBounds(false);
+    });
+    document.getElementById("debugToggle").addEventListener("change", (e) => {
+      showDebugBoxes = e.target.checked;
+    });
+    document.getElementById("cutoutsToggle").addEventListener("change", (e) => {
+      showCutouts = e.target.checked;
+    });
+
+    function resetGame() {
+      targets = createInitialTargets();
+      admireMode = false;
+      hintRing = null;
+      sparkles = [];
+      misses = [];
+      camera.recomputeBounds(true);
+      document.getElementById("completeModal").classList.add("hidden");
+      renderTray();
+      updateStateReadout("Reset Scene");
+    }
+
+    document.getElementById("resetBtn").addEventListener("click", resetGame);
+    document.getElementById("playAgainBtn").addEventListener("click", resetGame);
+    document.getElementById("admireBtn").addEventListener("click", () => {
+      admireMode = true;
+      document.getElementById("completeModal").classList.add("hidden");
+      camera.recomputeBounds(true);
+      updateStateReadout("Admire Scene (all 18 restored)");
+    });
+
+    const hintBtn = document.getElementById("hintBtn");
+    hintBtn.addEventListener("click", () => {
+      const now = performance.now();
+      if (now < hintCooldownUntil) return;
+      const unfound = targets.filter((t) => !t.found);
+      if (unfound.length === 0) return;
+      const pick = unfound[Math.floor(Math.random() * unfound.length)];
+      // Slight off-center loose ring
+      const offsetX = (Math.random() - 0.5) * 0.03;
+      const offsetY = (Math.random() - 0.5) * 0.03;
+      camera.focusOnNormalized(pick.nx + offsetX, pick.ny + offsetY, 2.4);
+      hintRing = { nx: pick.nx + offsetX, ny: pick.ny + offsetY, startTime: now };
+      hintCooldownUntil = now + 5000; // Shorter 5s cooldown in prototype for faster testing
+      updateStateReadout(`Hint: near ${pick.label}`);
+    });
+
+    // Main Render Loop
+    let lastFrame = performance.now();
+    function render(now) {
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+
+      const dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#2a211c";
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+      // Update Hint button cooldown
+      if (now < hintCooldownUntil) {
+        const secs = Math.ceil((hintCooldownUntil - now) / 1000);
+        hintBtn.disabled = true;
+        hintBtn.textContent = `Hint (${secs}s)`;
+      } else {
+        hintBtn.disabled = false;
+        hintBtn.textContent = "Hint";
+      }
+
+      // Apply camera transform
+      ctx.save();
+      ctx.translate(camera.state.offsetX, camera.state.offsetY);
+      ctx.scale(camera.state.scale, camera.state.scale);
+
+      // 1. Background 3072×4096 Scene
+      ctx.drawImage(sceneBg, 0, 0);
+
+      // 2. Layered Target Sprites
+      for (const t of targets) {
+        const visible = admireMode || !t.found || t.popAnim > 0;
+        if (!visible) continue;
+
+        let alpha = 1;
+        let scaleBoost = 1;
+        if (t.found && !admireMode && t.popAnim > 0) {
+          t.popAnim = Math.max(0, t.popAnim - dt * 3.0);
+          alpha = t.popAnim;
+          scaleBoost = 1 + (1 - t.popAnim) * 0.35;
+        }
+
+        const cx = t.nx * SCENE_W;
+        const cy = t.ny * SCENE_H;
+        const w = t.nw * SCENE_W * scaleBoost;
+        const h = t.nh * SCENE_H * scaleBoost;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // Subtle grounding drop shadow
+        ctx.shadowColor = "rgba(44, 30, 22, 0.28)";
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 8;
+        ctx.translate(cx - w / 2, cy - h / 2);
+        drawTargetIcon(ctx, t.icon, w, h);
+        ctx.restore();
+      }
+
+      // 3. Foreground cutouts (so Louise & Thelma peek behind props and props stay when found)
+      if (showCutouts) {
+        for (const cut of CUTOUTS) {
+          const cx = cut.nx * SCENE_W;
+          const cy = cut.ny * SCENE_H;
+          const w = cut.nw * SCENE_W;
+          const h = cut.nh * SCENE_H;
+          ctx.save();
+          ctx.fillStyle = cut.color;
+          ctx.strokeStyle = "#3e271a";
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 26);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = cut.stripe;
+          ctx.fillRect(cx - w / 2 + 16, cy - 10, w - 32, 20);
+          ctx.restore();
+        }
+      }
+
+      // 4. Sparkle bursts on found Targets
+      sparkles = sparkles.filter((s) => s.t < 0.45);
+      for (const s of sparkles) {
+        s.t += dt;
+        const p = s.t / 0.45;
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 212, 59, ${1 - p})`;
+        ctx.lineWidth = 10;
+        for (let i = 0; i < 8; i++) {
+          const ang = (i * Math.PI) / 4;
+          const r1 = 30 + p * 70;
+          const r2 = 60 + p * 120;
+          ctx.beginPath();
+          ctx.moveTo(s.x + Math.cos(ang) * r1, s.y + Math.sin(ang) * r1);
+          ctx.lineTo(s.x + Math.cos(ang) * r2, s.y + Math.sin(ang) * r2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 5. Soft red X on missed taps
+      misses = misses.filter((m) => m.t < 0.55);
+      for (const m of misses) {
+        m.t += dt;
+        const p = m.t / 0.55;
+        const sz = 24 / camera.state.scale;
+        ctx.save();
+        ctx.strokeStyle = `rgba(224, 49, 49, ${(1 - p) * 0.85})`;
+        ctx.lineWidth = 4 / camera.state.scale;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(m.x - sz, m.y - sz);
+        ctx.lineTo(m.x + sz, m.y + sz);
+        ctx.moveTo(m.x + sz, m.y - sz);
+        ctx.lineTo(m.x - sz, m.y + sz);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. Hint loose pulsing ring
+      if (hintRing) {
+        const elapsed = (now - hintRing.startTime) / 1000;
+        if (elapsed > 4.0) {
+          hintRing = null;
+        } else {
+          const pulse = 1 + Math.sin(elapsed * 6) * 0.1;
+          const fade = elapsed > 3.2 ? (4.0 - elapsed) / 0.8 : 1;
+          ctx.save();
+          ctx.strokeStyle = `rgba(217, 107, 56, ${0.85 * fade})`;
+          ctx.lineWidth = 14;
+          ctx.setLineDash([28, 18]);
+          ctx.beginPath();
+          ctx.arc(hintRing.nx * SCENE_W, hintRing.ny * SCENE_H, 230 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+
+      // 7. Debug forgiving tap boxes (in screen space so you see exact CSS px size)
+      if (showDebugBoxes) {
+        ctx.save();
+        for (const t of targets) {
+          if (t.found) continue;
+          const sc = camera.sceneToScreen(t.nx * SCENE_W, t.ny * SCENE_H);
+          const sw = Math.max(t.nw * SCENE_W * camera.state.scale, minFingerBoxPx);
+          const sh = Math.max(t.nh * SCENE_H * camera.state.scale, minFingerBoxPx);
+          ctx.strokeStyle = "rgba(47, 158, 68, 0.9)";
+          ctx.fillStyle = "rgba(47, 158, 68, 0.14)";
+          ctx.lineWidth = 2;
+          ctx.fillRect(sc.x - sw / 2, sc.y - sh / 2, sw, sh);
+          ctx.strokeRect(sc.x - sw / 2, sc.y - sh / 2, sw, sh);
+        }
+        ctx.restore();
+      }
+
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
