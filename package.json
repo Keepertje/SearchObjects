@@ -1,0 +1,8 @@
+{
+  "name": "search-objects",
+  "private": true,
+  "scripts": {
+    "skills:install": "npx -y skills experimental_install -a antigravity -y",
+    "postinstall": "npm run skills:install"
+  }
+}
