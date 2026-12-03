@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Louise: grey hedgehog, white puffy chef's toque, sky-blue gingham apron -->
+  <g stroke="#2b1d14" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <circle cx="128" cy="142" r="78" fill="#8d99ae"/>
+    <ellipse cx="128" cy="152" rx="54" ry="44" fill="#f4dfc8"/>
+    <circle cx="108" cy="142" r="7" fill="#2b1d14" stroke="none"/>
+    <circle cx="148" cy="142" r="7" fill="#2b1d14" stroke="none"/>
+    <circle cx="128" cy="158" r="9" fill="#2b1d14" stroke="none"/>
+    <!-- Chef's toque -->
+    <circle cx="100" cy="70" r="26" fill="#ffffff"/>
+    <circle cx="128" cy="56" r="32" fill="#ffffff"/>
+    <circle cx="156" cy="70" r="26" fill="#ffffff"/>
+    <rect x="92" y="76" width="72" height="24" rx="8" fill="#ffffff"/>
+    <!-- Sky-blue apron -->
+    <rect x="92" y="182" width="72" height="40" rx="8" fill="#74c0fc"/>
+  </g>
+</svg>

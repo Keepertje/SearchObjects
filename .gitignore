@@ -1,5 +1,6 @@
 # Local agent skills (installed via `npm install` from skills-lock.json)
 .agents/skills/
 
-# Node
+# Node & build
 node_modules/
+dist/

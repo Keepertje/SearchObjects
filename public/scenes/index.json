@@ -1,0 +1,10 @@
+{
+  "defaultSceneId": "village-bakery",
+  "scenes": [
+    {
+      "id": "village-bakery",
+      "title": "Village Bakery & Café",
+      "manifestUrl": "scenes/village-bakery/scene.json"
+    }
+  ]
+}

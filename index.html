@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Louise &amp; Thelma — Village Bakery</title>
+  </head>
+  <body>
+    <canvas id="sceneCanvas" aria-label="Village Bakery search-and-find Scene"></canvas>
+
+    <div class="loading-overlay" id="loadingOverlay" role="status" aria-live="polite">
+      <div class="loading-card">
+        <p class="loading-eyebrow">Louise &amp; Thelma</p>
+        <h1 class="loading-title">Village Bakery &amp; Café</h1>
+        <p class="loading-subtitle" id="loadingSubtitle">
+          Warming up the ovens &amp; preparing the Scene…
+        </p>
+        <div
+          class="progress-track"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          id="loadingProgress"
+        >
+          <div class="progress-fill" id="loadingBarFill"></div>
+        </div>
+        <p class="loading-percent" id="loadingPercent">0%</p>
+      </div>
+    </div>
+
+    <div class="status-pill hidden" id="statusPill" aria-live="polite">
+      Pinch or scroll to zoom · Drag to pan · Tap a Target
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

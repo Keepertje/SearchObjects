@@ -1,8 +1,20 @@
 {
   "name": "search-objects",
   "private": true,
+  "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest",
+    "test:run": "vitest run",
     "skills:install": "npx -y skills experimental_install -a antigravity -y",
     "postinstall": "npm run skills:install"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8"
   }
 }
