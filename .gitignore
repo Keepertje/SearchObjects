@@ -4,3 +4,8 @@
 # Node & build
 node_modules/
 dist/
+
+# Local artwork post-processing Python environment
+.venv-art/
+__pycache__/
+*.pyc
