@@ -5,9 +5,8 @@ import type {
 } from "../engine/devOverlay.ts";
 import type { ShadowPreset } from "../engine/sceneSchema.ts";
 
-export interface DevOverlayUi {
+interface DevOverlayUi {
   sync(): void;
-  destroy(): void;
 }
 
 const SHADOW_PRESETS: readonly ShadowPreset[] = [
@@ -67,26 +66,15 @@ function isEditableElementFocused(): boolean {
 export function mountDevOverlayUi(
   mode: DevMode,
   state: DevOverlayState,
-  mountTarget: HTMLElement = document.body,
 ): DevOverlayUi {
-  if (!mode.debug && !mode.edit) {
-    return {
-      sync() {},
-      destroy() {},
-    };
-  }
-
   // Non-edit ?debug=1 mode: tiny non-intrusive badge in top-left corner
   if (!mode.edit) {
     const badge = document.createElement("div");
     badge.className = "dev-debug-badge";
     badge.textContent = "DEBUG";
-    mountTarget.appendChild(badge);
+    document.body.appendChild(badge);
     return {
       sync() {},
-      destroy() {
-        badge.remove();
-      },
     };
   }
 
@@ -117,14 +105,14 @@ export function mountDevOverlayUi(
   // Target & Cutout selector dropdown
   const selectorRow = document.createElement("div");
   selectorRow.className = "dev-edit-row";
-  const itemSelect = document.createElement("select");
-  itemSelect.className = "dev-select";
-  itemSelect.setAttribute("aria-label", "Select Target or Cutout");
+  const placementSelect = document.createElement("select");
+  placementSelect.className = "dev-select";
+  placementSelect.setAttribute("aria-label", "Select Target or Cutout");
 
   const emptyOption = document.createElement("option");
   emptyOption.value = "";
-  emptyOption.textContent = "— Tap Scene or pick item —";
-  itemSelect.appendChild(emptyOption);
+  emptyOption.textContent = "— Tap Scene or pick Target / Cutout —";
+  placementSelect.appendChild(emptyOption);
 
   const scene = state.getScene();
   const targetGroup = document.createElement("optgroup");
@@ -135,7 +123,7 @@ export function mountDevOverlayUi(
     opt.textContent = `${target.id} (${target.label})`;
     targetGroup.appendChild(opt);
   }
-  itemSelect.appendChild(targetGroup);
+  placementSelect.appendChild(targetGroup);
 
   if (scene.cutouts.length > 0) {
     const cutoutGroup = document.createElement("optgroup");
@@ -146,14 +134,14 @@ export function mountDevOverlayUi(
       opt.textContent = `${cutout.id} (${cutout.label})`;
       cutoutGroup.appendChild(opt);
     }
-    itemSelect.appendChild(cutoutGroup);
+    placementSelect.appendChild(cutoutGroup);
   }
 
-  itemSelect.addEventListener("change", () => {
-    state.select(decodeSelectionValue(itemSelect.value));
+  placementSelect.addEventListener("change", () => {
+    state.select(decodeSelectionValue(placementSelect.value));
     sync();
   });
-  selectorRow.appendChild(itemSelect);
+  selectorRow.appendChild(placementSelect);
   panel.appendChild(selectorRow);
 
   // Live numeric readout
@@ -168,31 +156,25 @@ export function mountDevOverlayUi(
   nudgeLabel.className = "dev-control-label";
   nudgeLabel.textContent = "Pos";
 
-  const leftBtn = makeButton("←", "Nudge left (Shift for fine)");
-  const upBtn = makeButton("↑", "Nudge up (Shift for fine)");
-  const downBtn = makeButton("↓", "Nudge down (Shift for fine)");
-  const rightBtn = makeButton("→", "Nudge right (Shift for fine)");
+  const makeNudgeButton = (
+    label: string,
+    title: string,
+    dirX: number,
+    dirY: number,
+  ): HTMLButtonElement => {
+    const btn = makeButton(label, title);
+    btn.addEventListener("click", (e) => {
+      const step = e.shiftKey ? FINE_NUDGE_STEP : NORMAL_NUDGE_STEP;
+      state.nudge(dirX * step, dirY * step);
+      sync();
+    });
+    return btn;
+  };
 
-  leftBtn.addEventListener("click", (e) => {
-    const step = e.shiftKey ? FINE_NUDGE_STEP : NORMAL_NUDGE_STEP;
-    state.nudge(-step, 0);
-    sync();
-  });
-  rightBtn.addEventListener("click", (e) => {
-    const step = e.shiftKey ? FINE_NUDGE_STEP : NORMAL_NUDGE_STEP;
-    state.nudge(step, 0);
-    sync();
-  });
-  upBtn.addEventListener("click", (e) => {
-    const step = e.shiftKey ? FINE_NUDGE_STEP : NORMAL_NUDGE_STEP;
-    state.nudge(0, -step);
-    sync();
-  });
-  downBtn.addEventListener("click", (e) => {
-    const step = e.shiftKey ? FINE_NUDGE_STEP : NORMAL_NUDGE_STEP;
-    state.nudge(0, step);
-    sync();
-  });
+  const leftBtn = makeNudgeButton("←", "Nudge left (Shift for fine)", -1, 0);
+  const upBtn = makeNudgeButton("↑", "Nudge up (Shift for fine)", 0, -1);
+  const downBtn = makeNudgeButton("↓", "Nudge down (Shift for fine)", 0, 1);
+  const rightBtn = makeNudgeButton("→", "Nudge right (Shift for fine)", 1, 0);
 
   nudgeRow.append(nudgeLabel, leftBtn, upBtn, downBtn, rightBtn);
   panel.appendChild(nudgeRow);
@@ -364,9 +346,9 @@ export function mountDevOverlayUi(
   };
 
   window.addEventListener("keydown", handleKeyDown);
-  mountTarget.appendChild(panel);
+  document.body.appendChild(panel);
 
-  const itemControls = [
+  const placementControls = [
     leftBtn,
     upBtn,
     downBtn,
@@ -379,13 +361,13 @@ export function mountDevOverlayUi(
 
   function sync(): void {
     const selection = state.getSelection();
-    itemSelect.value = encodeSelectionValue(selection);
-    const selected = state.getSelectedItem();
+    placementSelect.value = encodeSelectionValue(selection);
+    const selected = state.getSelectedPlacement();
 
     const hasSelection = selected !== null;
     const isTarget = selected?.kind === "target";
 
-    for (const btn of itemControls) {
+    for (const btn of placementControls) {
       btn.disabled = !hasSelection;
     }
     rotDownBtn.disabled = !isTarget;
@@ -398,14 +380,14 @@ export function mountDevOverlayUi(
     }
 
     if (selected.kind === "target") {
-      const t = selected.item;
+      const t = selected.placement;
       shadowSelect.value = t.shadowPreset;
       readout.textContent =
         `x: ${formatCoord(t.x)}  y: ${formatCoord(t.y)}\n` +
         `w: ${formatCoord(t.width)}  h: ${formatCoord(t.height)}\n` +
         `rot: ${t.rotation}°  z: ${t.zIndex}  sh: ${t.shadowPreset}`;
     } else {
-      const c = selected.item;
+      const c = selected.placement;
       readout.textContent =
         `x: ${formatCoord(c.x)}  y: ${formatCoord(c.y)}\n` +
         `w: ${formatCoord(c.width)}  h: ${formatCoord(c.height)}\n` +
@@ -415,14 +397,5 @@ export function mountDevOverlayUi(
 
   sync();
 
-  return {
-    sync,
-    destroy() {
-      window.removeEventListener("keydown", handleKeyDown);
-      if (statusTimer !== null) {
-        window.clearTimeout(statusTimer);
-      }
-      panel.remove();
-    },
-  };
+  return { sync };
 }

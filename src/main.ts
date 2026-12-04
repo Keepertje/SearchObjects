@@ -1,13 +1,13 @@
 import "./styles.css";
-import { type GestureMode, createCameraEngine } from "./engine/camera.ts";
 import {
-  createDevOverlayState,
-  parseDevMode,
-} from "./engine/devOverlay.ts";
+  type GestureMode,
+  MIN_TAP_SIZE_CSS_PX,
+  createCameraEngine,
+} from "./engine/camera.ts";
+import type { DevMode, DevOverlayState } from "./engine/devOverlay.ts";
 import { type StorageAdapter, createGameEngine } from "./engine/gameEngine.ts";
 import { loadScene } from "./loader/sceneLoader.ts";
 import { createSceneRenderer } from "./renderer/sceneRenderer.ts";
-import { mountDevOverlayUi } from "./ui/devOverlay.ts";
 import { createHudController } from "./ui/hud.ts";
 
 function getRequiredElement<T extends HTMLElement>(id: string): T {
@@ -49,18 +49,27 @@ async function bootstrap(): Promise<void> {
     });
     setProgress(1, 1);
 
-    const devMode = parseDevMode(window.location.search);
-    const devActive = devMode.debug || devMode.edit;
-    const devOverlayState = devActive
-      ? createDevOverlayState(loadedScene.scene)
-      : null;
+    let devMode: DevMode | null = null;
+    let devOverlayState: DevOverlayState | null = null;
+    let devOverlayUi: { sync(): void } | null = null;
+
+    if (import.meta.env.DEV) {
+      const { parseDevMode, createDevOverlayState } = await import(
+        "./engine/devOverlay.ts"
+      );
+      const parsed = parseDevMode(window.location.search);
+      if (parsed.debug || parsed.edit) {
+        devMode = parsed;
+        devOverlayState = createDevOverlayState(loadedScene.scene);
+      }
+    }
 
     const game = createGameEngine({
       scene: loadedScene.scene,
       storage: getBrowserStorage(),
       now: () => performance.now(),
     });
-    if (devMode.edit) {
+    if (devMode?.edit) {
       game.dismissWelcome();
     }
 
@@ -130,13 +139,16 @@ async function bootstrap(): Promise<void> {
       loadedScene,
       camera,
       game,
-      devOverlayState ? { mode: devMode, state: devOverlayState } : undefined,
+      devMode && devOverlayState
+        ? { mode: devMode, state: devOverlayState }
+        : undefined,
     );
     renderer.resize(window.innerWidth, window.innerHeight);
 
-    const devOverlayUi = devOverlayState
-      ? mountDevOverlayUi(devMode, devOverlayState)
-      : null;
+    if (import.meta.env.DEV && devMode && devOverlayState) {
+      const { mountDevOverlayUi } = await import("./ui/devOverlay.ts");
+      devOverlayUi = mountDevOverlayUi(devMode, devOverlayState);
+    }
 
     const updateCursor = (mode: GestureMode): void => {
       canvas.classList.toggle("dragging", mode === "dragging");
@@ -177,12 +189,12 @@ async function bootstrap(): Promise<void> {
       const result = camera.onPointerUp(event.pointerId, event.clientX, event.clientY);
       updateCursor(result.mode);
 
-      if (result.tap && devMode.edit && devOverlayState && devOverlayUi) {
+      if (result.tap && devMode?.edit && devOverlayState && devOverlayUi) {
         const picked = devOverlayState.hitTest(
           result.tap.screenX,
           result.tap.screenY,
           camera,
-          { minTapSizeCssPx: 44 },
+          { minTapSizeCssPx: MIN_TAP_SIZE_CSS_PX },
         );
         devOverlayState.select(picked);
         devOverlayUi.sync();
@@ -195,7 +207,7 @@ async function bootstrap(): Promise<void> {
           result.tap.screenX,
           result.tap.screenY,
           camera,
-          { minTapSizeCssPx: 44 },
+          { minTapSizeCssPx: MIN_TAP_SIZE_CSS_PX },
           nowMs,
         );
 

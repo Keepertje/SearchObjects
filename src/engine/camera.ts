@@ -79,7 +79,9 @@ interface ActivePointer {
   startY: number;
 }
 
-function clamp(val: number, min: number, max: number): number {
+export const MIN_TAP_SIZE_CSS_PX = 44;
+
+export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
@@ -97,7 +99,7 @@ export interface HitTestableTarget {
 }
 
 const DEFAULT_HIT_TEST_OPTIONS: HitTestOptions = {
-  minTapSizeCssPx: 44,
+  minTapSizeCssPx: MIN_TAP_SIZE_CSS_PX,
 };
 
 export function hitTestTargets<T extends HitTestableTarget>(

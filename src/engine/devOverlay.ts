@@ -1,4 +1,9 @@
-import type { CameraEngine, HitTestOptions } from "./camera.ts";
+import {
+  type CameraEngine,
+  type HitTestOptions,
+  MIN_TAP_SIZE_CSS_PX,
+  clamp,
+} from "./camera.ts";
 import {
   type ForegroundCutout,
   type SceneDefinition,
@@ -17,12 +22,12 @@ export type DevSelection =
   | { kind: "cutout"; id: string }
   | null;
 
-export type SelectedDevItem =
-  | { kind: "target"; item: TargetPlacement }
-  | { kind: "cutout"; item: ForegroundCutout }
+type SelectedPlacement =
+  | { kind: "target"; placement: TargetPlacement }
+  | { kind: "cutout"; placement: ForegroundCutout }
   | null;
 
-export type DevHitTestCamera = Pick<
+type DevHitTestCamera = Pick<
   CameraEngine,
   "state" | "sceneWidth" | "sceneHeight" | "sceneToScreen"
 >;
@@ -30,7 +35,7 @@ export type DevHitTestCamera = Pick<
 export interface DevOverlayState {
   getScene(): SceneDefinition;
   getSelection(): DevSelection;
-  getSelectedItem(): SelectedDevItem;
+  getSelectedPlacement(): SelectedPlacement;
   select(selection: DevSelection): void;
   nudge(dx: number, dy: number): boolean;
   scale(factor: number): boolean;
@@ -48,11 +53,6 @@ export interface DevOverlayState {
 
 const MIN_NORMALIZED_SIZE = 0.006;
 const MAX_NORMALIZED_SIZE = 1;
-const DEFAULT_MIN_TAP_SIZE_CSS_PX = 44;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
 
 function roundNormalized(value: number): number {
   return Math.round(value * 10000) / 10000;
@@ -78,14 +78,14 @@ export function createDevOverlayState(scene: SceneDefinition): DevOverlayState {
   const editableScene = cloneScene(scene);
   let selection: DevSelection = null;
 
-  function findSelectedItem(): SelectedDevItem {
+  function findSelectedPlacement(): SelectedPlacement {
     if (!selection) return null;
     if (selection.kind === "target") {
       const target = editableScene.targets.find((t) => t.id === selection!.id);
-      return target ? { kind: "target", item: target } : null;
+      return target ? { kind: "target", placement: target } : null;
     }
     const cutout = editableScene.cutouts.find((c) => c.id === selection!.id);
-    return cutout ? { kind: "cutout", item: cutout } : null;
+    return cutout ? { kind: "cutout", placement: cutout } : null;
   }
 
   function getScene(): SceneDefinition {
@@ -96,8 +96,8 @@ export function createDevOverlayState(scene: SceneDefinition): DevOverlayState {
     return selection;
   }
 
-  function getSelectedItem(): SelectedDevItem {
-    return findSelectedItem();
+  function getSelectedPlacement(): SelectedPlacement {
+    return findSelectedPlacement();
   }
 
   function select(next: DevSelection): void {
@@ -113,19 +113,19 @@ export function createDevOverlayState(scene: SceneDefinition): DevOverlayState {
   }
 
   function nudge(dx: number, dy: number): boolean {
-    const selected = findSelectedItem();
+    const selected = findSelectedPlacement();
     if (!selected) return false;
-    selected.item.x = roundNormalized(clamp(selected.item.x + dx, 0, 1));
-    selected.item.y = roundNormalized(clamp(selected.item.y + dy, 0, 1));
+    selected.placement.x = roundNormalized(clamp(selected.placement.x + dx, 0, 1));
+    selected.placement.y = roundNormalized(clamp(selected.placement.y + dy, 0, 1));
     return true;
   }
 
   function scale(factor: number): boolean {
     if (!Number.isFinite(factor) || factor <= 0) return false;
-    const selected = findSelectedItem();
+    const selected = findSelectedPlacement();
     if (!selected) return false;
 
-    const { width, height } = selected.item;
+    const { width, height } = selected.placement;
     const minFactor = Math.max(
       MIN_NORMALIZED_SIZE / width,
       MIN_NORMALIZED_SIZE / height,
@@ -137,34 +137,35 @@ export function createDevOverlayState(scene: SceneDefinition): DevOverlayState {
     const clampedFactor =
       minFactor <= maxFactor ? clamp(factor, minFactor, maxFactor) : maxFactor;
 
-    selected.item.width = roundNormalized(
+    selected.placement.width = roundNormalized(
       clamp(width * clampedFactor, MIN_NORMALIZED_SIZE, MAX_NORMALIZED_SIZE),
     );
-    selected.item.height = roundNormalized(
+    selected.placement.height = roundNormalized(
       clamp(height * clampedFactor, MIN_NORMALIZED_SIZE, MAX_NORMALIZED_SIZE),
     );
     return true;
   }
 
   function adjustRotation(deltaDeg: number): boolean {
-    const selected = findSelectedItem();
+    const selected = findSelectedPlacement();
     if (!selected || selected.kind !== "target") return false;
     if (!Number.isFinite(deltaDeg)) return false;
-    selected.item.rotation = Math.round((selected.item.rotation + deltaDeg) * 10) / 10;
+    selected.placement.rotation =
+      Math.round((selected.placement.rotation + deltaDeg) * 10) / 10;
     return true;
   }
 
   function adjustZIndex(delta: number): boolean {
-    const selected = findSelectedItem();
+    const selected = findSelectedPlacement();
     if (!selected || !Number.isFinite(delta)) return false;
-    selected.item.zIndex = Math.round(selected.item.zIndex + delta);
+    selected.placement.zIndex = Math.round(selected.placement.zIndex + delta);
     return true;
   }
 
   function setShadowPreset(preset: ShadowPreset): boolean {
-    const selected = findSelectedItem();
+    const selected = findSelectedPlacement();
     if (!selected || selected.kind !== "target") return false;
-    selected.item.shadowPreset = preset;
+    selected.placement.shadowPreset = preset;
     return true;
   }
 
@@ -174,67 +175,46 @@ export function createDevOverlayState(scene: SceneDefinition): DevOverlayState {
     camera: DevHitTestCamera,
     options?: Partial<HitTestOptions>,
   ): DevSelection {
-    const minTapSizeCssPx =
-      options?.minTapSizeCssPx ?? DEFAULT_MIN_TAP_SIZE_CSS_PX;
+    const minTapSizeCssPx = options?.minTapSizeCssPx ?? MIN_TAP_SIZE_CSS_PX;
 
     let best: DevSelection = null;
     let bestDistSq = Number.POSITIVE_INFINITY;
     let bestZIndex = Number.NEGATIVE_INFINITY;
 
-    const candidates: Array<{
-      kind: "target" | "cutout";
-      id: string;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      zIndex: number;
-    }> = [
-      ...editableScene.targets.map((target) => ({
-        kind: "target" as const,
-        id: target.id,
-        x: target.x,
-        y: target.y,
-        width: target.width,
-        height: target.height,
-        zIndex: target.zIndex,
-      })),
-      ...editableScene.cutouts.map((cutout) => ({
-        kind: "cutout" as const,
-        id: cutout.id,
-        x: cutout.x,
-        y: cutout.y,
-        width: cutout.width,
-        height: cutout.height,
-        zIndex: cutout.zIndex,
-      })),
-    ];
+    const check = (
+      kind: "target" | "cutout",
+      placement: TargetPlacement | ForegroundCutout,
+    ): void => {
+      const center = camera.sceneToScreen(
+        placement.x * camera.sceneWidth,
+        placement.y * camera.sceneHeight,
+      );
+      const screenW = Math.max(
+        placement.width * camera.sceneWidth * camera.state.scale,
+        minTapSizeCssPx,
+      );
+      const screenH = Math.max(
+        placement.height * camera.sceneHeight * camera.state.scale,
+        minTapSizeCssPx,
+      );
 
-    for (const candidate of candidates) {
-      const cx = candidate.x * camera.sceneWidth;
-      const cy = candidate.y * camera.sceneHeight;
-      const w = candidate.width * camera.sceneWidth;
-      const h = candidate.height * camera.sceneHeight;
+      const dx = screenX - center.x;
+      const dy = screenY - center.y;
+      if (Math.abs(dx) > screenW / 2 || Math.abs(dy) > screenH / 2) return;
 
-      const screenCenter = camera.sceneToScreen(cx, cy);
-      const screenW = Math.max(w * camera.state.scale, minTapSizeCssPx);
-      const screenH = Math.max(h * camera.state.scale, minTapSizeCssPx);
-
-      const dx = screenX - screenCenter.x;
-      const dy = screenY - screenCenter.y;
-
-      if (Math.abs(dx) <= screenW / 2 && Math.abs(dy) <= screenH / 2) {
-        const distSq = dx * dx + dy * dy;
-        if (
-          distSq < bestDistSq ||
-          (distSq === bestDistSq && candidate.zIndex > bestZIndex)
-        ) {
-          bestDistSq = distSq;
-          bestZIndex = candidate.zIndex;
-          best = { kind: candidate.kind, id: candidate.id };
-        }
+      const distSq = dx * dx + dy * dy;
+      if (
+        distSq < bestDistSq ||
+        (distSq === bestDistSq && placement.zIndex > bestZIndex)
+      ) {
+        bestDistSq = distSq;
+        bestZIndex = placement.zIndex;
+        best = { kind, id: placement.id };
       }
-    }
+    };
+
+    for (const target of editableScene.targets) check("target", target);
+    for (const cutout of editableScene.cutouts) check("cutout", cutout);
 
     return best;
   }
@@ -247,7 +227,7 @@ export function createDevOverlayState(scene: SceneDefinition): DevOverlayState {
   return {
     getScene,
     getSelection,
-    getSelectedItem,
+    getSelectedPlacement,
     select,
     nudge,
     scale,

@@ -1,4 +1,4 @@
-import type { CameraEngine } from "../engine/camera.ts";
+import { type CameraEngine, MIN_TAP_SIZE_CSS_PX } from "../engine/camera.ts";
 import type { DevMode, DevOverlayState } from "../engine/devOverlay.ts";
 import type { GameEngine } from "../engine/gameEngine.ts";
 import type {
@@ -10,9 +10,8 @@ import type {
 import type { LoadedScene } from "../loader/sceneLoader.ts";
 
 export const MAX_RENDER_DPR = 2;
-const MIN_TAP_SIZE_CSS_PX = 44;
 
-export interface DevOverlayRendererConfig {
+interface DevOverlayRendererConfig {
   mode: DevMode;
   state: DevOverlayState;
 }
@@ -150,6 +149,56 @@ function drawOverlayLabel(
   ctx.fillText(text, x + padX, top + boxH / 2 + 0.5);
 }
 
+function drawPlacementOverlayBox(
+  ctx: CanvasRenderingContext2D,
+  placement: TargetPlacement | ForegroundCutout,
+  activeScene: SceneDefinition,
+  camera: CameraEngine,
+  options: {
+    isSelected: boolean;
+    defaultColor: string;
+    showTapBox?: boolean;
+  },
+): void {
+  const center = camera.sceneToScreen(
+    placement.x * activeScene.width,
+    placement.y * activeScene.height,
+  );
+  const screenW = placement.width * activeScene.width * camera.state.scale;
+  const screenH = placement.height * activeScene.height * camera.state.scale;
+  const left = center.x - screenW / 2;
+  const top = center.y - screenH / 2;
+  const strokeColor = options.isSelected ? "#ffd700" : options.defaultColor;
+
+  if (options.showTapBox) {
+    const tapW = Math.max(screenW, MIN_TAP_SIZE_CSS_PX);
+    const tapH = Math.max(screenH, MIN_TAP_SIZE_CSS_PX);
+    ctx.strokeStyle = options.isSelected
+      ? "rgba(255, 215, 0, 0.9)"
+      : "rgba(255, 196, 77, 0.85)";
+    ctx.lineWidth = options.isSelected ? 1.75 : 1.25;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(center.x - tapW / 2, center.y - tapH / 2, tapW, tapH);
+  }
+
+  if (options.isSelected) {
+    ctx.fillStyle = "rgba(255, 215, 0, 0.15)";
+    ctx.fillRect(left, top, screenW, screenH);
+  }
+
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = options.isSelected ? 2.5 : 1.5;
+  ctx.setLineDash([]);
+  ctx.strokeRect(left, top, screenW, screenH);
+
+  ctx.fillStyle = strokeColor;
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, options.isSelected ? 3.5 : 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawOverlayLabel(ctx, placement.id, left, top, strokeColor);
+}
+
 function drawDevOverlay(
   ctx: CanvasRenderingContext2D,
   activeScene: SceneDefinition,
@@ -160,84 +209,19 @@ function drawDevOverlay(
 
   ctx.save();
 
-  // Draw Cutout bounding boxes (magenta/purple, or bright gold when selected)
   for (const cutout of activeScene.cutouts) {
-    const isSelected =
-      selection?.kind === "cutout" && selection.id === cutout.id;
-    const center = camera.sceneToScreen(
-      cutout.x * activeScene.width,
-      cutout.y * activeScene.height,
-    );
-    const screenW = cutout.width * activeScene.width * camera.state.scale;
-    const screenH = cutout.height * activeScene.height * camera.state.scale;
-    const left = center.x - screenW / 2;
-    const top = center.y - screenH / 2;
-    const strokeColor = isSelected ? "#ffd700" : "#d966ff";
-
-    if (isSelected) {
-      ctx.fillStyle = "rgba(255, 215, 0, 0.14)";
-      ctx.fillRect(left, top, screenW, screenH);
-    }
-
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = isSelected ? 2.5 : 1.5;
-    ctx.setLineDash([]);
-    ctx.strokeRect(left, top, screenW, screenH);
-
-    // Center dot
-    ctx.fillStyle = strokeColor;
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, isSelected ? 3.5 : 2.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    drawOverlayLabel(ctx, cutout.id, left, top, strokeColor);
+    drawPlacementOverlayBox(ctx, cutout, activeScene, camera, {
+      isSelected: selection?.kind === "cutout" && selection.id === cutout.id,
+      defaultColor: "#d966ff",
+    });
   }
 
-  // Draw Target actual bounding boxes, 44 CSS px padded tap boxes, center dots, and ID labels
   for (const target of activeScene.targets) {
-    const isSelected =
-      selection?.kind === "target" && selection.id === target.id;
-    const center = camera.sceneToScreen(
-      target.x * activeScene.width,
-      target.y * activeScene.height,
-    );
-    const screenW = target.width * activeScene.width * camera.state.scale;
-    const screenH = target.height * activeScene.height * camera.state.scale;
-    const left = center.x - screenW / 2;
-    const top = center.y - screenH / 2;
-
-    const tapW = Math.max(screenW, MIN_TAP_SIZE_CSS_PX);
-    const tapH = Math.max(screenH, MIN_TAP_SIZE_CSS_PX);
-    const tapLeft = center.x - tapW / 2;
-    const tapTop = center.y - tapH / 2;
-
-    const strokeColor = isSelected ? "#ffd700" : "#38e8ff";
-
-    // Padded 44 CSS px tap box (dashed)
-    ctx.strokeStyle = isSelected
-      ? "rgba(255, 215, 0, 0.9)"
-      : "rgba(255, 196, 77, 0.85)";
-    ctx.lineWidth = isSelected ? 1.75 : 1.25;
-    ctx.setLineDash([4, 3]);
-    ctx.strokeRect(tapLeft, tapTop, tapW, tapH);
-
-    // Actual bounding box (solid)
-    if (isSelected) {
-      ctx.fillStyle = "rgba(255, 215, 0, 0.16)";
-      ctx.fillRect(left, top, screenW, screenH);
-    }
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = isSelected ? 2.5 : 1.5;
-    ctx.setLineDash([]);
-    ctx.strokeRect(left, top, screenW, screenH);
-
-    // Center dot
-    ctx.fillStyle = strokeColor;
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, isSelected ? 3.5 : 2.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    drawOverlayLabel(ctx, target.id, left, top, strokeColor);
+    drawPlacementOverlayBox(ctx, target, activeScene, camera, {
+      isSelected: selection?.kind === "target" && selection.id === target.id,
+      defaultColor: "#38e8ff",
+      showTapBox: true,
+    });
   }
 
   ctx.restore();
