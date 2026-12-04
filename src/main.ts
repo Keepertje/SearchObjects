@@ -50,22 +50,6 @@ async function bootstrap(): Promise<void> {
       now: () => performance.now(),
     });
 
-    const hud = createHudController(
-      {
-        topBar: getRequiredElement<HTMLElement>("topBar"),
-        progressCounter: getRequiredElement<HTMLElement>("progressCounter"),
-        resetButton: getRequiredElement<HTMLButtonElement>("resetButton"),
-        targetTray: getRequiredElement<HTMLElement>("targetTray"),
-        targetTrayList: getRequiredElement<HTMLElement>("targetTrayList"),
-        targetTrayEmpty: getRequiredElement<HTMLElement>("targetTrayEmpty"),
-        resetModal: getRequiredElement<HTMLElement>("resetModal"),
-        resetCancelButton: getRequiredElement<HTMLButtonElement>("resetCancelButton"),
-        resetConfirmButton: getRequiredElement<HTMLButtonElement>("resetConfirmButton"),
-      },
-      game,
-      baseUrl,
-    );
-
     const camera = createCameraEngine({
       sceneWidth: loadedScene.scene.width,
       sceneHeight: loadedScene.scene.height,
@@ -73,10 +57,70 @@ async function bootstrap(): Promise<void> {
       viewportHeight: window.innerHeight,
     });
 
+    let hasActiveCheckoff = false;
+    let lastDisplayedCooldownSec = 0;
+
+    const hud = createHudController(
+      {
+        topBar: getRequiredElement<HTMLElement>("topBar"),
+        progressCounter: getRequiredElement<HTMLElement>("progressCounter"),
+        hintButton: getRequiredElement<HTMLButtonElement>("hintButton"),
+        resetButton: getRequiredElement<HTMLButtonElement>("resetButton"),
+        targetTray: getRequiredElement<HTMLElement>("targetTray"),
+        targetTrayList: getRequiredElement<HTMLElement>("targetTrayList"),
+        targetTrayEmpty: getRequiredElement<HTMLElement>("targetTrayEmpty"),
+        admireBanner: getRequiredElement<HTMLElement>("admireBanner"),
+        exitAdmireButton: getRequiredElement<HTMLButtonElement>("exitAdmireButton"),
+        welcomeOverlay: getRequiredElement<HTMLElement>("welcomeOverlay"),
+        welcomeImage: getRequiredElement<HTMLImageElement>("welcomeImage"),
+        welcomePlayButton: getRequiredElement<HTMLButtonElement>("welcomePlayButton"),
+        completionOverlay: getRequiredElement<HTMLElement>("completionOverlay"),
+        completionImage: getRequiredElement<HTMLImageElement>("completionImage"),
+        completionSummary: getRequiredElement<HTMLElement>("completionSummary"),
+        confettiLayer: getRequiredElement<HTMLElement>("confettiLayer"),
+        playAgainButton: getRequiredElement<HTMLButtonElement>("playAgainButton"),
+        admireSceneButton: getRequiredElement<HTMLButtonElement>("admireSceneButton"),
+        shareButton: getRequiredElement<HTMLButtonElement>("shareButton"),
+        shareFeedback: getRequiredElement<HTMLElement>("shareFeedback"),
+        resetModal: getRequiredElement<HTMLElement>("resetModal"),
+        resetCancelButton: getRequiredElement<HTMLButtonElement>("resetCancelButton"),
+        resetConfirmButton: getRequiredElement<HTMLButtonElement>("resetConfirmButton"),
+      },
+      game,
+      baseUrl,
+      loadedScene.scene.title,
+      loadedScene.scene.id,
+      {
+        onHintRequested(nowMs) {
+          const result = game.requestHint(nowMs);
+          if (result.status === "activated") {
+            camera.animateToScenePoint(
+              result.spotlight.centerX,
+              result.spotlight.centerY,
+              {
+                durationMs: 550,
+                nowMs,
+              },
+            );
+            lastDisplayedCooldownSec = Math.ceil(
+              game.getHintCooldown(nowMs).remainingMs / 1000,
+            );
+            hud.sync(nowMs);
+          }
+        },
+        onPlayAgain() {
+          hasActiveCheckoff = false;
+          lastDisplayedCooldownSec = 0;
+          syncViewportInsets(true);
+        },
+        onAdmireModeChange(admiring) {
+          syncViewportInsets(admiring);
+        },
+      },
+    );
+
     const renderer = createSceneRenderer(canvas, loadedScene, camera, game);
     renderer.resize(window.innerWidth, window.innerHeight);
-
-    let hasActiveCheckoff = false;
 
     const updateCursor = (mode: GestureMode): void => {
       canvas.classList.toggle("dragging", mode === "dragging");
@@ -90,6 +134,12 @@ async function bootstrap(): Promise<void> {
         resetCamera,
       });
     };
+
+    const isGameplayTapAllowed = (): boolean =>
+      !game.isResetPending() &&
+      !game.isWelcomeVisible() &&
+      !game.isCompletionOverlayVisible() &&
+      !game.isAdmireMode();
 
     canvas.addEventListener("pointerdown", (event) => {
       event.preventDefault();
@@ -111,7 +161,7 @@ async function bootstrap(): Promise<void> {
       const result = camera.onPointerUp(event.pointerId, event.clientX, event.clientY);
       updateCursor(result.mode);
 
-      if (result.tap && !game.isResetPending()) {
+      if (result.tap && isGameplayTapAllowed()) {
         const nowMs = performance.now();
         const outcome = game.handleTap(
           result.tap.screenX,
@@ -163,12 +213,22 @@ async function bootstrap(): Promise<void> {
     });
 
     const frame = (nowMs: number): void => {
-      if (hasActiveCheckoff) {
+      camera.tickAnimation(nowMs);
+
+      const cooldown = game.getHintCooldown(nowMs);
+      const cooldownSec = cooldown.available ? 0 : Math.ceil(cooldown.remainingMs / 1000);
+      const cooldownChanged = cooldownSec !== lastDisplayedCooldownSec;
+
+      if (hasActiveCheckoff || cooldownChanged) {
+        lastDisplayedCooldownSec = cooldownSec;
         hud.sync(nowMs);
-        hasActiveCheckoff = game
-          .getTraySlots(nowMs)
-          .some((slot) => slot.status === "checking-off");
+        if (hasActiveCheckoff) {
+          hasActiveCheckoff = game
+            .getTraySlots(nowMs)
+            .some((slot) => slot.status === "checking-off");
+        }
       }
+
       renderer.render(nowMs);
       requestAnimationFrame(frame);
     };

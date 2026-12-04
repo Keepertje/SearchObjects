@@ -436,4 +436,184 @@ describe("createGameEngine", () => {
     expect(engine.getTraySlots().find((s) => s.id === "louise")?.remainingCount).toBe(3);
     expect(storage.data.has(storageKey)).toBe(false);
   });
+
+  it("shows the welcome card on first visit, allows dismissing it, and skips it when resuming saved progress", () => {
+    const scene = makeTestScene();
+    const storage = createMemoryStorage();
+
+    // First-time visitor sees the welcome card
+    const firstVisit = createGameEngine({ scene, storage });
+    expect(firstVisit.resumedFromStorage).toBe(false);
+    expect(firstVisit.isWelcomeVisible()).toBe(true);
+
+    // Dismissing hides the welcome card
+    firstVisit.dismissWelcome();
+    expect(firstVisit.isWelcomeVisible()).toBe(false);
+
+    // Save some progress
+    firstVisit.discoverTarget("cupcake-1");
+
+    // Returning visitor with saved progress skips the welcome card
+    const returningVisit = createGameEngine({ scene, storage });
+    expect(returningVisit.resumedFromStorage).toBe(true);
+    expect(returningVisit.isWelcomeVisible()).toBe(false);
+  });
+
+  it("activates a Hint spotlight on only unfound Targets with a loose off-center ring (~2-3x Target width), ~4s duration, and ~15s cooldown", () => {
+    const scene = makeTestScene();
+    let currentMs = 10_000;
+    // Deterministic random sequence: pick index 0.6, angle 0.25, offset 0.5
+    const rolls = [0.6, 0.25, 0.5, 0.0, 0.0, 0.0];
+    let rollIdx = 0;
+    const engine = createGameEngine({
+      scene,
+      now: () => currentMs,
+      random: () => rolls[rollIdx++ % rolls.length]!,
+    });
+
+    // Discover all but two Targets so we verify Hint only selects from unfound Targets
+    for (const target of scene.targets) {
+      if (target.id !== "cupcake-1" && target.id !== "teapot-1") {
+        engine.discoverTarget(target.id);
+      }
+    }
+
+    expect(engine.getHintCooldown()).toEqual({
+      available: true,
+      remainingMs: 0,
+      totalCooldownMs: 15_000,
+    });
+    expect(engine.getActiveHint()).toBeNull();
+
+    const firstHint = engine.requestHint();
+    expect(firstHint.status).toBe("activated");
+    if (firstHint.status !== "activated") return;
+
+    // Must select an unfound Target (with roll 0.6 over 2 unfound -> index 1 -> teapot-1)
+    expect(["cupcake-1", "teapot-1"]).toContain(firstHint.spotlight.targetId);
+    expect(firstHint.spotlight.targetId).toBe("teapot-1");
+
+    const target = scene.targets.find((t) => t.id === "teapot-1")!;
+    const targetCenterX = target.x * scene.width;
+    const targetCenterY = target.y * scene.height;
+    const targetWidthPx = target.width * scene.width;
+
+    // Spotlight diameter should be loose (~2-3x Target width)
+    const diameterPx = firstHint.spotlight.radiusPx * 2;
+    expect(diameterPx).toBeGreaterThanOrEqual(targetWidthPx * 2);
+    expect(diameterPx).toBeLessThanOrEqual(targetWidthPx * 3);
+
+    // Spotlight center should be slightly off-center, yet still contain the Target center
+    const offsetDist = Math.hypot(
+      firstHint.spotlight.centerX - targetCenterX,
+      firstHint.spotlight.centerY - targetCenterY,
+    );
+    expect(offsetDist).toBeGreaterThan(0);
+    expect(offsetDist).toBeLessThan(firstHint.spotlight.radiusPx);
+
+    // Active for ~4 seconds
+    expect(engine.getActiveHint()).toEqual(firstHint.spotlight);
+    currentMs += 3_999;
+    expect(engine.getActiveHint()).not.toBeNull();
+    currentMs += 1;
+    expect(engine.getActiveHint()).toBeNull();
+
+    // Cooldown enforced for ~15 seconds
+    const blocked = engine.requestHint();
+    expect(blocked.status).toBe("cooldown");
+    if (blocked.status === "cooldown") {
+      expect(blocked.remainingMs).toBe(11_000);
+    }
+    expect(engine.getHintCooldown()).toEqual({
+      available: false,
+      remainingMs: 11_000,
+      totalCooldownMs: 15_000,
+    });
+
+    // At 14,999ms total elapsed, still on cooldown
+    currentMs += 10_999;
+    expect(engine.requestHint().status).toBe("cooldown");
+
+    // At 15,000ms total elapsed, Hint is available again
+    currentMs += 1;
+    expect(engine.getHintCooldown().available).toBe(true);
+    const secondHint = engine.requestHint();
+    expect(secondHint.status).toBe("activated");
+
+    // Discovering the hinted Target immediately clears the active spotlight
+    if (secondHint.status === "activated") {
+      engine.discoverTarget(secondHint.spotlight.targetId);
+      expect(engine.getActiveHint()).toBeNull();
+    }
+
+    // Once all Targets are found, Hint returns no-targets
+    for (const t of scene.targets) {
+      engine.discoverTarget(t.id);
+    }
+    currentMs += 15_000;
+    expect(engine.requestHint()).toEqual({ status: "no-targets" });
+  });
+
+  it("shows completion overlay on finding the final Target, supports Admire Scene without corrupting completion state, and resets cleanly on Play again", () => {
+    const scene = makeTestScene();
+    const storage = createMemoryStorage();
+    const storageKey = getProgressStorageKey(scene.id);
+    let currentMs = 5_000;
+    const engine = createGameEngine({
+      scene,
+      storage,
+      now: () => currentMs,
+    });
+
+    // Cannot enter Admire Scene before completion
+    expect(engine.isCompletionOverlayVisible()).toBe(false);
+    expect(engine.isAdmireMode()).toBe(false);
+    expect(engine.enterAdmireMode()).toBe(false);
+
+    // Find all Targets
+    for (const target of scene.targets) {
+      engine.discoverTarget(target.id);
+    }
+    currentMs += 1_000; // Past pop/fade-out animation
+
+    expect(engine.getProgress()).toEqual({ found: 8, total: 8, isComplete: true });
+    expect(engine.isCompletionOverlayVisible()).toBe(true);
+    expect(engine.isAdmireMode()).toBe(false);
+    expect(engine.getTargetRenderState("cupcake-1").visible).toBe(false);
+
+    // Enter Admire Scene: restores all Targets visually without corrupting completion state or storage
+    expect(engine.enterAdmireMode()).toBe(true);
+    expect(engine.isAdmireMode()).toBe(true);
+    expect(engine.isCompletionOverlayVisible()).toBe(false);
+    expect(engine.getProgress()).toEqual({ found: 8, total: 8, isComplete: true });
+    for (const target of scene.targets) {
+      expect(engine.isTargetFound(target.id)).toBe(true);
+      expect(engine.getTargetRenderState(target.id)).toEqual({
+        visible: true,
+        opacity: 1,
+        scale: 1,
+        removingProgress: null,
+      });
+    }
+    expect(JSON.parse(storage.data.get(storageKey)!).foundTargetIds).toHaveLength(8);
+
+    // Toggle back to the completion overlay
+    engine.exitAdmireMode();
+    expect(engine.isAdmireMode()).toBe(false);
+    expect(engine.isCompletionOverlayVisible()).toBe(true);
+    expect(engine.getProgress().isComplete).toBe(true);
+    expect(engine.getTargetRenderState("cupcake-1").visible).toBe(false);
+
+    // Play again resets progress, storage, and completion/admire state cleanly
+    engine.playAgain();
+    expect(engine.getProgress()).toEqual({ found: 0, total: 8, isComplete: false });
+    expect(engine.isCompletionOverlayVisible()).toBe(false);
+    expect(engine.isAdmireMode()).toBe(false);
+    expect(engine.isWelcomeVisible()).toBe(false);
+    expect(storage.data.has(storageKey)).toBe(false);
+    for (const target of scene.targets) {
+      expect(engine.isTargetFound(target.id)).toBe(false);
+      expect(engine.getTargetRenderState(target.id).visible).toBe(true);
+    }
+  });
 });

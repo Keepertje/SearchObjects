@@ -71,12 +71,43 @@ export function getProgressStorageKey(sceneId: string): string {
   return `search-objects:progress:${sceneId}`;
 }
 
+export interface HintSpotlight {
+  targetId: string;
+  centerX: number; // Scene px center X (slightly off-center from Target)
+  centerY: number; // Scene px center Y (slightly off-center from Target)
+  radiusPx: number; // Scene px radius (diameter ~2.5x Target width)
+  startedAtMs: number;
+  expiresAtMs: number;
+}
+
+export interface HintCooldownState {
+  available: boolean;
+  remainingMs: number;
+  totalCooldownMs: number;
+}
+
+export type HintResult =
+  | {
+      status: "activated";
+      spotlight: HintSpotlight;
+    }
+  | {
+      status: "cooldown";
+      remainingMs: number;
+    }
+  | {
+      status: "no-targets";
+    };
+
 export interface GameEngineConfig {
   scene: SceneDefinition;
   storage?: StorageAdapter;
   now?: () => number;
+  random?: () => number;
   targetRemoveDurationMs?: number;
   trayCheckoffDurationMs?: number;
+  hintCooldownMs?: number;
+  hintDurationMs?: number;
 }
 
 export interface GameEngine {
@@ -100,10 +131,22 @@ export interface GameEngine {
   requestReset(): void;
   cancelReset(): void;
   confirmReset(): boolean;
+  isWelcomeVisible(): boolean;
+  dismissWelcome(): void;
+  requestHint(nowMs?: number): HintResult;
+  getActiveHint(nowMs?: number): HintSpotlight | null;
+  getHintCooldown(nowMs?: number): HintCooldownState;
+  isCompletionOverlayVisible(): boolean;
+  isAdmireMode(): boolean;
+  enterAdmireMode(): boolean;
+  exitAdmireMode(): void;
+  playAgain(): void;
 }
 
 const DEFAULT_TARGET_REMOVE_DURATION_MS = 350;
 const DEFAULT_TRAY_CHECKOFF_DURATION_MS = 600;
+const DEFAULT_HINT_COOLDOWN_MS = 15_000;
+const DEFAULT_HINT_DURATION_MS = 4_000;
 
 function readSavedTargetIds(
   storage: StorageAdapter | undefined,
@@ -156,11 +199,14 @@ function writeSavedTargetIds(
 export function createGameEngine(config: GameEngineConfig): GameEngine {
   const { scene, storage } = config;
   const clock = config.now ?? (() => Date.now());
+  const rng = config.random ?? (() => Math.random());
   const storageKey = getProgressStorageKey(scene.id);
   const targetRemoveDurationMs =
     config.targetRemoveDurationMs ?? DEFAULT_TARGET_REMOVE_DURATION_MS;
   const trayCheckoffDurationMs =
     config.trayCheckoffDurationMs ?? DEFAULT_TRAY_CHECKOFF_DURATION_MS;
+  const hintCooldownMs = config.hintCooldownMs ?? DEFAULT_HINT_COOLDOWN_MS;
+  const hintDurationMs = config.hintDurationMs ?? DEFAULT_HINT_DURATION_MS;
 
   const targetById = new Map<string, TargetPlacement>(
     scene.targets.map((target) => [target.id, target]),
@@ -177,6 +223,10 @@ export function createGameEngine(config: GameEngineConfig): GameEngine {
   const foundAtMs = new Map<string, number>();
   const trayCompletedAtMs = new Map<string, number>();
   let resetPending = false;
+  let welcomeVisible = !resumedFromStorage;
+  let admireMode = false;
+  let lastHintAtMs: number | null = null;
+  let activeSpotlight: HintSpotlight | null = null;
 
   function getProgress(): ProgressState {
     const found = foundIds.size;
@@ -196,7 +246,7 @@ export function createGameEngine(config: GameEngineConfig): GameEngine {
     targetId: string,
     nowMs = clock(),
   ): TargetRenderState {
-    if (!foundIds.has(targetId)) {
+    if (admireMode || !foundIds.has(targetId)) {
       return { visible: true, opacity: 1, scale: 1, removingProgress: null };
     }
 
@@ -275,6 +325,9 @@ export function createGameEngine(config: GameEngineConfig): GameEngine {
 
     foundIds.add(targetId);
     foundAtMs.set(targetId, nowMs);
+    if (activeSpotlight && activeSpotlight.targetId === targetId) {
+      activeSpotlight = null;
+    }
     const traySlotCompleted = remainingCountForTray(target.trayEntryId) === 0;
     if (traySlotCompleted) {
       trayCompletedAtMs.set(target.trayEntryId, nowMs);
@@ -336,12 +389,14 @@ export function createGameEngine(config: GameEngineConfig): GameEngine {
     resetPending = false;
   }
 
-  function confirmReset(): boolean {
-    if (!resetPending) return false;
+  function clearProgress(): void {
     resetPending = false;
+    admireMode = false;
     foundIds.clear();
     foundAtMs.clear();
     trayCompletedAtMs.clear();
+    activeSpotlight = null;
+    lastHintAtMs = null;
     if (storage) {
       try {
         storage.removeItem(storageKey);
@@ -349,7 +404,119 @@ export function createGameEngine(config: GameEngineConfig): GameEngine {
         // Ignore storage removal errors
       }
     }
+  }
+
+  function confirmReset(): boolean {
+    if (!resetPending) return false;
+    clearProgress();
     return true;
+  }
+
+  function isCompletionOverlayVisible(): boolean {
+    return getProgress().isComplete && !admireMode;
+  }
+
+  function isAdmireMode(): boolean {
+    return admireMode;
+  }
+
+  function enterAdmireMode(): boolean {
+    if (!getProgress().isComplete) return false;
+    admireMode = true;
+    return true;
+  }
+
+  function exitAdmireMode(): void {
+    admireMode = false;
+  }
+
+  function playAgain(): void {
+    welcomeVisible = false;
+    clearProgress();
+  }
+
+  function isWelcomeVisible(): boolean {
+    return welcomeVisible;
+  }
+
+  function dismissWelcome(): void {
+    welcomeVisible = false;
+  }
+
+  function getHintCooldown(nowMs = clock()): HintCooldownState {
+    if (lastHintAtMs === null) {
+      return {
+        available: true,
+        remainingMs: 0,
+        totalCooldownMs: hintCooldownMs,
+      };
+    }
+    const elapsed = Math.max(0, nowMs - lastHintAtMs);
+    const remainingMs = Math.max(0, hintCooldownMs - elapsed);
+    return {
+      available: remainingMs === 0,
+      remainingMs,
+      totalCooldownMs: hintCooldownMs,
+    };
+  }
+
+  function getActiveHint(nowMs = clock()): HintSpotlight | null {
+    if (!activeSpotlight) return null;
+    if (nowMs >= activeSpotlight.expiresAtMs || foundIds.has(activeSpotlight.targetId)) {
+      activeSpotlight = null;
+      return null;
+    }
+    return activeSpotlight;
+  }
+
+  function requestHint(nowMs = clock()): HintResult {
+    const unfound = scene.targets.filter((target) => !foundIds.has(target.id));
+    if (unfound.length === 0) {
+      return { status: "no-targets" };
+    }
+
+    const cooldown = getHintCooldown(nowMs);
+    if (!cooldown.available) {
+      return { status: "cooldown", remainingMs: cooldown.remainingMs };
+    }
+
+    const index = Math.min(
+      unfound.length - 1,
+      Math.max(0, Math.floor(rng() * unfound.length)),
+    );
+    const target = unfound[index]!;
+
+    const targetCenterX = target.x * scene.width;
+    const targetCenterY = target.y * scene.height;
+    const targetWidthPx = target.width * scene.width;
+
+    // Loose ring (~2.5x Target width diameter => 1.25x radius)
+    const radiusPx = targetWidthPx * 1.25;
+    // Slightly off-center (35%-60% of Target width away), keeping Target inside the ring
+    const angle = rng() * Math.PI * 2;
+    const offsetDist = (0.35 + rng() * 0.25) * targetWidthPx;
+    const centerX = Math.max(
+      0,
+      Math.min(scene.width, targetCenterX + Math.cos(angle) * offsetDist),
+    );
+    const centerY = Math.max(
+      0,
+      Math.min(scene.height, targetCenterY + Math.sin(angle) * offsetDist),
+    );
+
+    const spotlight: HintSpotlight = {
+      targetId: target.id,
+      centerX,
+      centerY,
+      radiusPx,
+      startedAtMs: nowMs,
+      expiresAtMs: nowMs + hintDurationMs,
+    };
+
+    lastHintAtMs = nowMs;
+    activeSpotlight = spotlight;
+
+    return { status: "activated", spotlight };
   }
 
   return {
@@ -364,5 +531,15 @@ export function createGameEngine(config: GameEngineConfig): GameEngine {
     requestReset,
     cancelReset,
     confirmReset,
+    isWelcomeVisible,
+    dismissWelcome,
+    requestHint,
+    getActiveHint,
+    getHintCooldown,
+    isCompletionOverlayVisible,
+    isAdmireMode,
+    enterAdmireMode,
+    exitAdmireMode,
+    playAgain,
   };
 }

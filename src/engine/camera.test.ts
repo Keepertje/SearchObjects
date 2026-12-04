@@ -220,3 +220,51 @@ describe("hitTestTargets", () => {
     expect(hitTestTargets(312, 400, targets, engine)?.id).toBe("cupcake");
   });
 });
+
+describe("camera animation", () => {
+  it("smoothly animates pan and zoom toward a Scene point and cancels when the user interacts", () => {
+    const engine = createCameraEngine({
+      sceneWidth: 3072,
+      sceneHeight: 4096,
+      viewportWidth: 600,
+      viewportHeight: 800,
+      topInset: 60,
+      bottomInset: 100,
+    });
+
+    const initialScale = engine.state.scale;
+    const targetSceneX = 0.6 * 3072;
+    const targetSceneY = 0.45 * 4096;
+
+    engine.animateToScenePoint(targetSceneX, targetSceneY, {
+      targetScale: engine.state.minScale * 2.2,
+      durationMs: 500,
+      nowMs: 1000,
+    });
+
+    // Midpoint of animation: smoothly interpolating between start and goal
+    expect(engine.tickAnimation(1250)).toBe(true);
+    expect(engine.state.scale).toBeGreaterThan(initialScale);
+    expect(engine.state.scale).toBeLessThan(engine.state.minScale * 2.2);
+
+    // End of animation: arrives at target scale with the Scene point centered in usable viewport
+    expect(engine.tickAnimation(1500)).toBe(false);
+    expect(engine.state.scale).toBeCloseTo(engine.state.minScale * 2.2, 5);
+    const landedScreen = engine.sceneToScreen(targetSceneX, targetSceneY);
+    expect(landedScreen.x).toBeCloseTo(300, 1);
+    // Usable vertical center = topInset (60) + usableH (640) / 2 = 380
+    expect(landedScreen.y).toBeCloseTo(380, 1);
+
+    // Starting another animation and touching the screen cancels the animation
+    engine.animateToScenePoint(0.2 * 3072, 0.8 * 4096, {
+      targetScale: engine.state.minScale * 2.5,
+      durationMs: 500,
+      nowMs: 2000,
+    });
+    expect(engine.tickAnimation(2100)).toBe(true);
+    const scaleBeforePointer = engine.state.scale;
+    engine.onPointerDown(1, 300, 380);
+    expect(engine.tickAnimation(2400)).toBe(false);
+    expect(engine.state.scale).toBeCloseTo(scaleBeforePointer, 5);
+  });
+});

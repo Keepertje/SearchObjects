@@ -41,6 +41,12 @@ export interface SetViewportOptions {
   resetCamera?: boolean;
 }
 
+export interface CameraAnimationOptions {
+  targetScale?: number;
+  durationMs?: number;
+  nowMs?: number;
+}
+
 export interface CameraEngine {
   readonly state: CameraState;
   readonly sceneWidth: number;
@@ -53,6 +59,13 @@ export interface CameraEngine {
   screenToScene(screenX: number, screenY: number): Point2D;
   sceneToScreen(sceneX: number, sceneY: number): Point2D;
   zoomAtScreenPoint(newScale: number, screenX: number, screenY: number): void;
+  animateToScenePoint(
+    sceneX: number,
+    sceneY: number,
+    options?: CameraAnimationOptions,
+  ): void;
+  tickAnimation(nowMs: number): boolean;
+  cancelAnimation(): void;
   onPointerDown(pointerId: number, x: number, y: number): PointerEventResult;
   onPointerMove(pointerId: number, x: number, y: number): PointerEventResult;
   onPointerUp(pointerId: number, x: number, y: number): PointerEventResult;
@@ -153,24 +166,45 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
   let pinchSceneMidX = 0;
   let pinchSceneMidY = 0;
 
-  function clampOffsets(): void {
+  interface CameraAnimation {
+    startScale: number;
+    startOffsetX: number;
+    startOffsetY: number;
+    targetScale: number;
+    targetOffsetX: number;
+    targetOffsetY: number;
+    startMs: number;
+    durationMs: number;
+  }
+
+  let activeAnimation: CameraAnimation | null = null;
+
+  function computeClampedOffsets(
+    scale: number,
+    offsetX: number,
+    offsetY: number,
+  ): { offsetX: number; offsetY: number } {
     const usableH = Math.max(1, viewportHeight - topInset - bottomInset);
-    const drawnW = sceneWidth * state.scale;
-    const drawnH = sceneHeight * state.scale;
+    const drawnW = sceneWidth * scale;
+    const drawnH = sceneHeight * scale;
 
-    if (drawnW <= viewportWidth) {
-      state.offsetX = (viewportWidth - drawnW) / 2;
-    } else {
-      state.offsetX = clamp(state.offsetX, viewportWidth - drawnW, 0);
-    }
+    const clampedX =
+      drawnW <= viewportWidth
+        ? (viewportWidth - drawnW) / 2
+        : clamp(offsetX, viewportWidth - drawnW, 0);
 
-    if (drawnH <= usableH) {
-      state.offsetY = topInset + (usableH - drawnH) / 2;
-    } else {
-      const minY = topInset + usableH - drawnH;
-      const maxY = topInset;
-      state.offsetY = clamp(state.offsetY, minY, maxY);
-    }
+    const clampedY =
+      drawnH <= usableH
+        ? topInset + (usableH - drawnH) / 2
+        : clamp(offsetY, topInset + usableH - drawnH, topInset);
+
+    return { offsetX: clampedX, offsetY: clampedY };
+  }
+
+  function clampOffsets(): void {
+    const clamped = computeClampedOffsets(state.scale, state.offsetX, state.offsetY);
+    state.offsetX = clamped.offsetX;
+    state.offsetY = clamped.offsetY;
   }
 
   function recomputeBounds(resetCamera: boolean): void {
@@ -194,6 +228,7 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     nextHeight: number,
     options?: SetViewportOptions,
   ): void {
+    activeAnimation = null;
     viewportWidth = nextWidth;
     viewportHeight = nextHeight;
     if (options?.topInset !== undefined) topInset = options.topInset;
@@ -220,12 +255,79 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     screenX: number,
     screenY: number,
   ): void {
+    activeAnimation = null;
     const clamped = clamp(newScale, state.minScale, state.maxScale);
     const before = screenToScene(screenX, screenY);
     state.scale = clamped;
     state.offsetX = screenX - before.x * state.scale;
     state.offsetY = screenY - before.y * state.scale;
     clampOffsets();
+  }
+
+  function animateToScenePoint(
+    sceneX: number,
+    sceneY: number,
+    options?: CameraAnimationOptions,
+  ): void {
+    const defaultTargetScale = Math.max(
+      state.scale,
+      Math.min(state.maxScale, state.minScale * 2.2),
+    );
+    const targetScale = clamp(
+      options?.targetScale ?? defaultTargetScale,
+      state.minScale,
+      state.maxScale,
+    );
+    const usableH = Math.max(1, viewportHeight - topInset - bottomInset);
+    const desiredCenterX = viewportWidth / 2;
+    const desiredCenterY = topInset + usableH / 2;
+    const rawOffsetX = desiredCenterX - sceneX * targetScale;
+    const rawOffsetY = desiredCenterY - sceneY * targetScale;
+    const clampedTarget = computeClampedOffsets(targetScale, rawOffsetX, rawOffsetY);
+
+    const durationMs = Math.max(0, options?.durationMs ?? 550);
+    if (durationMs === 0) {
+      activeAnimation = null;
+      state.scale = targetScale;
+      state.offsetX = clampedTarget.offsetX;
+      state.offsetY = clampedTarget.offsetY;
+      return;
+    }
+
+    activeAnimation = {
+      startScale: state.scale,
+      startOffsetX: state.offsetX,
+      startOffsetY: state.offsetY,
+      targetScale,
+      targetOffsetX: clampedTarget.offsetX,
+      targetOffsetY: clampedTarget.offsetY,
+      startMs: options?.nowMs ?? 0,
+      durationMs,
+    };
+  }
+
+  function tickAnimation(nowMs: number): boolean {
+    if (!activeAnimation) return false;
+    const anim = activeAnimation;
+    const rawT = Math.min(1, Math.max(0, (nowMs - anim.startMs) / anim.durationMs));
+    const eased = 1 - Math.pow(1 - rawT, 3);
+
+    state.scale = anim.startScale + (anim.targetScale - anim.startScale) * eased;
+    state.offsetX =
+      anim.startOffsetX + (anim.targetOffsetX - anim.startOffsetX) * eased;
+    state.offsetY =
+      anim.startOffsetY + (anim.targetOffsetY - anim.startOffsetY) * eased;
+    clampOffsets();
+
+    if (rawT >= 1) {
+      activeAnimation = null;
+      return false;
+    }
+    return true;
+  }
+
+  function cancelAnimation(): void {
+    activeAnimation = null;
   }
 
   function getPinchGeometry(): { dist: number; midX: number; midY: number } {
@@ -255,6 +357,7 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     x: number,
     y: number,
   ): PointerEventResult {
+    activeAnimation = null;
     activePointers.set(pointerId, { x, y, startX: x, startY: y });
     if (activePointers.size === 1 && !multiTouchLatched) {
       mode = "potential-tap";
@@ -358,6 +461,9 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     screenToScene,
     sceneToScreen,
     zoomAtScreenPoint,
+    animateToScenePoint,
+    tickAnimation,
+    cancelAnimation,
     onPointerDown,
     onPointerMove,
     onPointerUp,

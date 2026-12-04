@@ -110,7 +110,7 @@ export function createSceneRenderer(
   canvas: HTMLCanvasElement,
   loadedScene: LoadedScene,
   camera: CameraEngine,
-  game: Pick<GameEngine, "getTargetRenderState">,
+  game: Pick<GameEngine, "getTargetRenderState" | "getActiveHint">,
 ): SceneRenderer {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
@@ -254,6 +254,56 @@ export function createSceneRenderer(
         context.lineTo(fb.sceneX - size, fb.sceneY + size);
         context.stroke();
       }
+      context.restore();
+    }
+
+    // 4. Pulsing loose Hint spotlight ring (when active)
+    const hint = game.getActiveHint(nowMs);
+    if (hint) {
+      const elapsed = Math.max(0, nowMs - hint.startedAtMs);
+      const remaining = Math.max(0, hint.expiresAtMs - nowMs);
+      const fadeIn = Math.min(1, elapsed / 260);
+      const fadeOut = Math.min(1, remaining / 600);
+      const envelope = Math.min(fadeIn, fadeOut);
+      const pulse = 0.5 + 0.5 * Math.sin((elapsed / 1000) * Math.PI * 2.4);
+      const ringRadius = hint.radiusPx * (0.94 + pulse * 0.1);
+      const invScale = 1 / camera.state.scale;
+
+      context.save();
+
+      // Soft warm glow inside the loose search area
+      const radial = context.createRadialGradient(
+        hint.centerX,
+        hint.centerY,
+        ringRadius * 0.15,
+        hint.centerX,
+        hint.centerY,
+        ringRadius * 1.15,
+      );
+      radial.addColorStop(0, `rgba(255, 241, 198, ${0.14 * envelope})`);
+      radial.addColorStop(0.75, `rgba(245, 185, 66, ${0.18 * envelope})`);
+      radial.addColorStop(1, "rgba(245, 185, 66, 0)");
+      context.fillStyle = radial;
+      context.beginPath();
+      context.arc(hint.centerX, hint.centerY, ringRadius * 1.15, 0, Math.PI * 2);
+      context.fill();
+
+      // Outer pulsing soft halo ring
+      context.strokeStyle = `rgba(255, 248, 224, ${(0.55 + pulse * 0.35) * envelope})`;
+      context.lineWidth = 7 * invScale;
+      context.beginPath();
+      context.arc(hint.centerX, hint.centerY, ringRadius, 0, Math.PI * 2);
+      context.stroke();
+
+      // Crisp warm bakery amber-orange dashed ring
+      context.strokeStyle = `rgba(217, 107, 56, ${(0.78 + pulse * 0.22) * envelope})`;
+      context.lineWidth = 3.5 * invScale;
+      context.setLineDash([12 * invScale, 8 * invScale]);
+      context.lineDashOffset = -(elapsed * 0.035) * invScale;
+      context.beginPath();
+      context.arc(hint.centerX, hint.centerY, ringRadius, 0, Math.PI * 2);
+      context.stroke();
+
       context.restore();
     }
 

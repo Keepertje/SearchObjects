@@ -79,7 +79,14 @@ body {
   gap: 10px;
 }
 
+.top-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .progress-pill,
+.hint-button,
 .reset-button {
   pointer-events: auto;
   display: inline-flex;
@@ -99,11 +106,37 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.hint-button,
 .reset-button {
   font-family: inherit;
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 100ms ease;
+}
+
+.hint-button {
+  background: var(--accent);
+  border-color: rgba(217, 107, 56, 0.7);
+  color: #fffaf2;
+}
+
+.hint-button:hover:not(:disabled) {
+  background: #c85f2e;
+}
+
+.hint-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.hint-button:disabled {
+  background: var(--surface);
+  border-color: var(--border);
   color: var(--muted);
-  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease;
+  cursor: default;
+  opacity: 0.88;
+}
+
+.reset-button {
+  color: var(--muted);
 }
 
 .reset-button:hover {
@@ -324,7 +357,47 @@ body {
   }
 }
 
-/* Confirmed Reset modal */
+.target-tray.is-admiring {
+  display: none;
+}
+
+.admire-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.admire-return-button {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 250, 242, 0.28);
+  background: var(--accent);
+  color: #fffaf2;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+  transition: background-color 140ms ease, transform 100ms ease;
+}
+
+.admire-return-button:hover {
+  background: #c85f2e;
+}
+
+.admire-return-button:active {
+  transform: scale(0.97);
+}
+
+/* Confirmed Reset, Welcome & Completion modals */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -392,6 +465,15 @@ body {
   transform: scale(0.97);
 }
 
+.modal-button-primary {
+  background: var(--accent);
+  color: #fffaf2;
+}
+
+.modal-button-primary:hover {
+  background: #c85f2e;
+}
+
 .modal-button-secondary {
   background: var(--accent-soft);
   color: var(--ink);
@@ -401,6 +483,120 @@ body {
 .modal-button-danger {
   background: var(--danger);
   color: #fffaf2;
+}
+
+/* Welcome card & Completion celebration */
+.welcome-backdrop {
+  z-index: 28;
+  cursor: pointer;
+  background: rgba(24, 17, 13, 0.44);
+}
+
+.completion-backdrop {
+  z-index: 35;
+  overflow: hidden;
+}
+
+.welcome-card,
+.completion-card {
+  position: relative;
+  z-index: 2;
+  width: min(370px, 100%);
+  padding: 18px 20px 20px;
+}
+
+.duo-illustration {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1200 / 670;
+  object-fit: cover;
+  border-radius: 14px;
+  margin: 0 0 14px;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+
+.card-eyebrow {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.welcome-card .modal-button-primary {
+  width: 100%;
+}
+
+.welcome-dismiss-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.completion-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.completion-secondary-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.share-feedback {
+  margin: 10px 0 0;
+  min-height: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--success);
+}
+
+/* Lightweight CSS confetti layer */
+.confetti-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -16px;
+  width: 10px;
+  height: 14px;
+  border-radius: 3px;
+  opacity: 0;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-iteration-count: 2;
+  animation-fill-mode: forwards;
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+  }
+  12% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-drift, 0px), 105vh, 0) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti-piece {
+    display: none;
+  }
 }
 
 /* Cozy loading overlay */

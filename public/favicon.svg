@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="16" fill="#2a211c"/>
+  <circle cx="32" cy="32" r="24" fill="#fffaf2"/>
+  <!-- Stylized cozy magnifying glass + warm bakery sparkle -->
+  <circle cx="29" cy="29" r="12" fill="#f3dfd2" stroke="#d96b38" stroke-width="4.5"/>
+  <line x1="38" y1="38" x2="48" y2="48" stroke="#2c1e16" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M29 22 L30.8 26.8 L35.5 28.5 L30.8 30.2 L29 35 L27.2 30.2 L22.5 28.5 L27.2 26.8 Z" fill="#d96b38"/>
+</svg>
