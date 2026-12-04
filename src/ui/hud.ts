@@ -1,4 +1,5 @@
 import type { GameEngine, TraySlotState } from "../engine/gameEngine.ts";
+import { resolveAssetUrl } from "../loader/sceneLoader.ts";
 
 export interface HudElements {
   topBar: HTMLElement;
@@ -23,19 +24,10 @@ interface SlotDomRefs {
   badge: HTMLSpanElement;
 }
 
-function resolveAssetUrl(baseUrl: string, relativePath: string): string {
-  const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-  const normalizedPath = relativePath.startsWith("/")
-    ? relativePath.slice(1)
-    : relativePath;
-  return `${normalizedBase}${normalizedPath}`;
-}
-
 export function createHudController(
   elements: HudElements,
   game: GameEngine,
   baseUrl: string,
-  onResetConfirmed?: () => void,
 ): HudController {
   const slotRefs = new Map<string, SlotDomRefs>();
 
@@ -121,6 +113,26 @@ export function createHudController(
     syncModal();
   }
 
+  function cancelReset(): void {
+    game.cancelReset();
+    sync();
+  }
+
+  // Translate vertical mouse-wheel scrolling over the Target Tray into horizontal scroll on desktop
+  elements.targetTrayList.addEventListener(
+    "wheel",
+    (event) => {
+      if (
+        Math.abs(event.deltaY) > Math.abs(event.deltaX) &&
+        elements.targetTrayList.scrollWidth > elements.targetTrayList.clientWidth
+      ) {
+        event.preventDefault();
+        elements.targetTrayList.scrollLeft += event.deltaY;
+      }
+    },
+    { passive: false },
+  );
+
   // Confirmed Reset wiring
   elements.resetButton.addEventListener("click", () => {
     game.requestReset();
@@ -128,29 +140,23 @@ export function createHudController(
     elements.resetCancelButton.focus();
   });
 
-  elements.resetCancelButton.addEventListener("click", () => {
-    game.cancelReset();
-    sync();
-  });
+  elements.resetCancelButton.addEventListener("click", cancelReset);
 
   elements.resetConfirmButton.addEventListener("click", () => {
     if (game.confirmReset()) {
       sync();
-      onResetConfirmed?.();
     }
   });
 
   elements.resetModal.addEventListener("click", (event) => {
     if (event.target === elements.resetModal) {
-      game.cancelReset();
-      sync();
+      cancelReset();
     }
   });
 
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && game.isResetPending()) {
-      game.cancelReset();
-      sync();
+      cancelReset();
     }
   });
 

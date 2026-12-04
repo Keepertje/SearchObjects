@@ -15,7 +15,7 @@ export interface LoadSceneOptions {
   onProgress?: (loaded: number, total: number) => void;
 }
 
-function resolveAssetUrl(baseUrl: string, relativePath: string): string {
+export function resolveAssetUrl(baseUrl: string, relativePath: string): string {
   const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
   const normalizedPath = relativePath.startsWith("/")
     ? relativePath.slice(1)

@@ -47,6 +47,10 @@ const SPARKLE_RAYS: readonly SparkleRay[] = [
 const HIT_FEEDBACK_DURATION_MS = 380;
 const MISS_FEEDBACK_DURATION_MS = 440;
 
+function getFeedbackDurationMs(kind: TapFeedback["kind"]): number {
+  return kind === "hit" ? HIT_FEEDBACK_DURATION_MS : MISS_FEEDBACK_DURATION_MS;
+}
+
 function drawFourPointStar(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -170,20 +174,25 @@ export function createSceneRenderer(
 
     // 2. Layered Target sprites and foreground cutouts sorted by zIndex
     for (const layer of layers) {
+      let renderState = null;
       if (layer.kind === "target") {
-        const renderState = game.getTargetRenderState(layer.target.id, nowMs);
+        renderState = game.getTargetRenderState(layer.target.id, nowMs);
         if (!renderState.visible) continue;
+      }
 
-        const sprite = images.get(layer.target.sprite);
-        if (!sprite) continue;
+      const placement = layer.kind === "target" ? layer.target : layer.cutout;
+      const sprite = images.get(placement.sprite);
+      if (!sprite) continue;
 
-        const cx = layer.target.x * scene.width;
-        const cy = layer.target.y * scene.height;
-        const w = layer.target.width * scene.width;
-        const h = layer.target.height * scene.height;
+      const cx = placement.x * scene.width;
+      const cy = placement.y * scene.height;
+      const w = placement.width * scene.width;
+      const h = placement.height * scene.height;
 
-        context.save();
-        context.translate(cx, cy);
+      context.save();
+      context.translate(cx, cy);
+
+      if (layer.kind === "target" && renderState) {
         if (layer.target.rotation !== 0) {
           context.rotate((layer.target.rotation * Math.PI) / 180);
         }
@@ -192,35 +201,19 @@ export function createSceneRenderer(
         }
         context.globalAlpha = renderState.opacity;
         applyShadowPreset(context, layer.target.shadowPreset);
-        context.drawImage(sprite, -w / 2, -h / 2, w, h);
-        context.restore();
-      } else {
-        // Foreground cutouts always render intact
-        const sprite = images.get(layer.cutout.sprite);
-        if (!sprite) continue;
-
-        const cx = layer.cutout.x * scene.width;
-        const cy = layer.cutout.y * scene.height;
-        const w = layer.cutout.width * scene.width;
-        const h = layer.cutout.height * scene.height;
-
-        context.save();
-        context.translate(cx, cy);
-        context.drawImage(sprite, -w / 2, -h / 2, w, h);
-        context.restore();
       }
+
+      context.drawImage(sprite, -w / 2, -h / 2, w, h);
+      context.restore();
     }
 
     // 3. Brief tap feedback indicators (sparkle burst on hit, soft fading red X on miss)
-    feedbacks = feedbacks.filter((f) => {
-      const duration =
-        f.kind === "hit" ? HIT_FEEDBACK_DURATION_MS : MISS_FEEDBACK_DURATION_MS;
-      return nowMs - f.createdAtMs < duration;
-    });
+    feedbacks = feedbacks.filter(
+      (f) => nowMs - f.createdAtMs < getFeedbackDurationMs(f.kind),
+    );
 
     for (const fb of feedbacks) {
-      const duration =
-        fb.kind === "hit" ? HIT_FEEDBACK_DURATION_MS : MISS_FEEDBACK_DURATION_MS;
+      const duration = getFeedbackDurationMs(fb.kind);
       const progress = Math.min(1, Math.max(0, (nowMs - fb.createdAtMs) / duration));
       const invScale = 1 / camera.state.scale;
 
