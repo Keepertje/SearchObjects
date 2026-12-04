@@ -1,6 +1,6 @@
 import type { GameEngine, TraySlotState } from "../engine/gameEngine.ts";
-import { shareGameResult } from "../engine/share.ts";
 import { resolveAssetUrl } from "../loader/sceneLoader.ts";
+import { createCelebrationController } from "./celebration.ts";
 
 export interface HudElements {
   topBar: HTMLElement;
@@ -34,9 +34,19 @@ export interface HudCallbacks {
   onAdmireModeChange(admiring: boolean): void;
 }
 
+export interface HudControllerOptions {
+  elements: HudElements;
+  game: GameEngine;
+  baseUrl: string;
+  sceneTitle: string;
+  sceneId: string;
+  callbacks: HudCallbacks;
+}
+
 export interface HudController {
   show(): void;
   sync(nowMs?: number): void;
+  tick(nowMs: number): void;
   getInsets(): { topInset: number; bottomInset: number };
 }
 
@@ -45,28 +55,21 @@ interface SlotDomRefs {
   badge: HTMLSpanElement;
 }
 
-const CONFETTI_COLORS = [
-  "#d96b38",
-  "#f5b942",
-  "#2f8f5b",
-  "#e88a45",
-  "#fff7d6",
-  "#d65d6a",
-];
+function setModalOpen(el: HTMLElement, open: boolean): void {
+  el.classList.toggle("is-hidden", !open);
+  el.setAttribute("aria-hidden", String(!open));
+}
 
-const SHARE_SITE_URL = "https://keepertje.github.io/SearchObjects/";
-
-export function createHudController(
-  elements: HudElements,
-  game: GameEngine,
-  baseUrl: string,
-  sceneTitle: string,
-  sceneId: string,
-  callbacks: HudCallbacks,
-): HudController {
+export function createHudController(options: HudControllerOptions): HudController {
+  const { elements, game, baseUrl, sceneTitle, sceneId, callbacks } = options;
   const slotRefs = new Map<string, SlotDomRefs>();
-  let completionBurstActive = false;
-  let shareFeedbackTimer: number | null = null;
+  const celebration = createCelebrationController({
+    confettiLayer: elements.confettiLayer,
+    shareFeedback: elements.shareFeedback,
+  });
+
+  let hasActiveCheckoff = false;
+  let lastDisplayedCooldownSec = 0;
 
   // Set duo illustration for Welcome card and Completion celebration
   const duoUrl = resolveAssetUrl(baseUrl, `scenes/${sceneId}/celebration-duo.webp`);
@@ -131,37 +134,11 @@ export function createHudController(
     }
   }
 
-  function launchConfetti(): void {
-    elements.confettiLayer.replaceChildren();
-    const count = 36;
-    for (let i = 0; i < count; i++) {
-      const piece = document.createElement("span");
-      piece.className = "confetti-piece";
-      const leftPct = (i * 29 + 7) % 100;
-      const delayMs = (i % 9) * 110;
-      const durationMs = 2300 + (i % 5) * 320;
-      const driftPx = ((i % 7) - 3) * 28;
-      piece.style.left = `${leftPct}%`;
-      piece.style.backgroundColor = CONFETTI_COLORS[i % CONFETTI_COLORS.length]!;
-      piece.style.animationDelay = `${delayMs}ms`;
-      piece.style.animationDuration = `${durationMs}ms`;
-      piece.style.setProperty("--confetti-drift", `${driftPx}px`);
-      elements.confettiLayer.appendChild(piece);
-    }
-  }
-
-  function setShareFeedback(message: string): void {
-    elements.shareFeedback.textContent = message;
-    if (shareFeedbackTimer !== null) {
-      window.clearTimeout(shareFeedbackTimer);
-      shareFeedbackTimer = null;
-    }
-    if (message) {
-      shareFeedbackTimer = window.setTimeout(() => {
-        elements.shareFeedback.textContent = "";
-        shareFeedbackTimer = null;
-      }, 2800);
-    }
+  function getDisplayedCooldownSec(nowMs?: number): number {
+    const progress = game.getProgress();
+    if (progress.isComplete || game.isAdmireMode()) return 0;
+    const cooldown = game.getHintCooldown(nowMs);
+    return cooldown.available ? 0 : Math.ceil(cooldown.remainingMs / 1000);
   }
 
   function syncHintButton(nowMs?: number): void {
@@ -171,16 +148,17 @@ export function createHudController(
 
     if (progress.isComplete || admiring) {
       elements.hintButton.disabled = true;
+      lastDisplayedCooldownSec = 0;
       return;
     }
 
-    const cooldown = game.getHintCooldown(nowMs);
-    if (cooldown.available) {
+    const seconds = getDisplayedCooldownSec(nowMs);
+    lastDisplayedCooldownSec = seconds;
+    if (seconds === 0) {
       elements.hintButton.disabled = false;
       elements.hintButton.textContent = "Hint";
       elements.hintButton.setAttribute("aria-label", "Use a free Hint");
     } else {
-      const seconds = Math.ceil(cooldown.remainingMs / 1000);
       elements.hintButton.disabled = true;
       elements.hintButton.textContent = `Hint · ${seconds}s`;
       elements.hintButton.setAttribute(
@@ -191,25 +169,12 @@ export function createHudController(
   }
 
   function syncOverlays(): void {
-    const resetOpen = game.isResetPending();
-    elements.resetModal.classList.toggle("is-hidden", !resetOpen);
-    elements.resetModal.setAttribute("aria-hidden", String(!resetOpen));
-
-    const welcomeOpen = game.isWelcomeVisible();
-    elements.welcomeOverlay.classList.toggle("is-hidden", !welcomeOpen);
-    elements.welcomeOverlay.setAttribute("aria-hidden", String(!welcomeOpen));
-
+    setModalOpen(elements.resetModal, game.isResetPending());
+    setModalOpen(elements.welcomeOverlay, game.isWelcomeVisible());
     const completionOpen = game.isCompletionOverlayVisible();
-    elements.completionOverlay.classList.toggle("is-hidden", !completionOpen);
-    elements.completionOverlay.setAttribute("aria-hidden", String(!completionOpen));
+    setModalOpen(elements.completionOverlay, completionOpen);
 
-    if (completionOpen && !completionBurstActive) {
-      completionBurstActive = true;
-      launchConfetti();
-    } else if (!game.getProgress().isComplete) {
-      completionBurstActive = false;
-      elements.confettiLayer.replaceChildren();
-    }
+    celebration.syncBurst(completionOpen, game.getProgress().isComplete);
 
     const admiring = game.isAdmireMode();
     elements.admireBanner.classList.toggle("hidden", !admiring);
@@ -223,18 +188,30 @@ export function createHudController(
 
     const slots = game.getTraySlots(nowMs);
     let anyVisible = false;
+    let anyCheckingOff = false;
     for (const slot of slots) {
       applySlotState(slot);
       if (slot.status !== "collapsed") {
         anyVisible = true;
       }
+      if (slot.status === "checking-off") {
+        anyCheckingOff = true;
+      }
     }
+    hasActiveCheckoff = anyCheckingOff;
 
     elements.targetTrayEmpty.classList.toggle("hidden", anyVisible);
     elements.targetTrayList.classList.toggle("hidden", !anyVisible);
 
     syncHintButton(nowMs);
     syncOverlays();
+  }
+
+  function tick(nowMs: number): void {
+    const cooldownSec = getDisplayedCooldownSec(nowMs);
+    if (hasActiveCheckoff || cooldownSec !== lastDisplayedCooldownSec) {
+      sync(nowMs);
+    }
   }
 
   function dismissWelcome(): void {
@@ -280,7 +257,7 @@ export function createHudController(
 
   // Completion celebration actions
   elements.playAgainButton.addEventListener("click", () => {
-    setShareFeedback("");
+    celebration.clearFeedback();
     game.playAgain();
     callbacks.onPlayAgain();
     sync(performance.now());
@@ -299,38 +276,8 @@ export function createHudController(
     callbacks.onAdmireModeChange(false);
   });
 
-  elements.shareButton.addEventListener("click", async () => {
-    const progress = game.getProgress();
-    const shareUrl =
-      window.location.protocol === "http:" || window.location.protocol === "https:"
-        ? window.location.href
-        : SHARE_SITE_URL;
-
-    const outcome = await shareGameResult(
-      {
-        title: `Louise & Thelma — ${sceneTitle}`,
-        text: `I found all ${progress.total} Targets with Louise & Thelma in ${sceneTitle}!`,
-        url: shareUrl,
-      },
-      {
-        share:
-          typeof navigator.share === "function"
-            ? (data) => navigator.share(data)
-            : undefined,
-        writeText:
-          typeof navigator.clipboard?.writeText === "function"
-            ? (text) => navigator.clipboard.writeText(text)
-            : undefined,
-      },
-    );
-
-    if (outcome.status === "shared") {
-      setShareFeedback("Shared!");
-    } else if (outcome.status === "copied") {
-      setShareFeedback("Link copied to clipboard!");
-    } else if (outcome.status === "unavailable") {
-      setShareFeedback("Copy the page URL to share!");
-    }
+  elements.shareButton.addEventListener("click", () => {
+    void celebration.shareResult(sceneTitle, game.getProgress().total);
   });
 
   // Confirmed Reset wiring
@@ -345,7 +292,7 @@ export function createHudController(
   elements.resetConfirmButton.addEventListener("click", () => {
     const wasAdmiring = game.isAdmireMode();
     if (game.confirmReset()) {
-      setShareFeedback("");
+      celebration.clearFeedback();
       sync();
       if (wasAdmiring) {
         callbacks.onAdmireModeChange(false);
@@ -390,6 +337,7 @@ export function createHudController(
   return {
     show,
     sync,
+    tick,
     getInsets,
   };
 }

@@ -65,7 +65,6 @@ export interface CameraEngine {
     options?: CameraAnimationOptions,
   ): void;
   tickAnimation(nowMs: number): boolean;
-  cancelAnimation(): void;
   onPointerDown(pointerId: number, x: number, y: number): PointerEventResult;
   onPointerMove(pointerId: number, x: number, y: number): PointerEventResult;
   onPointerUp(pointerId: number, x: number, y: number): PointerEventResult;
@@ -166,13 +165,15 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
   let pinchSceneMidX = 0;
   let pinchSceneMidY = 0;
 
+  interface CameraPose {
+    scale: number;
+    offsetX: number;
+    offsetY: number;
+  }
+
   interface CameraAnimation {
-    startScale: number;
-    startOffsetX: number;
-    startOffsetY: number;
-    targetScale: number;
-    targetOffsetX: number;
-    targetOffsetY: number;
+    start: CameraPose;
+    target: CameraPose;
     startMs: number;
     durationMs: number;
   }
@@ -295,12 +296,16 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     }
 
     activeAnimation = {
-      startScale: state.scale,
-      startOffsetX: state.offsetX,
-      startOffsetY: state.offsetY,
-      targetScale,
-      targetOffsetX: clampedTarget.offsetX,
-      targetOffsetY: clampedTarget.offsetY,
+      start: {
+        scale: state.scale,
+        offsetX: state.offsetX,
+        offsetY: state.offsetY,
+      },
+      target: {
+        scale: targetScale,
+        offsetX: clampedTarget.offsetX,
+        offsetY: clampedTarget.offsetY,
+      },
       startMs: options?.nowMs ?? 0,
       durationMs,
     };
@@ -312,11 +317,11 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     const rawT = Math.min(1, Math.max(0, (nowMs - anim.startMs) / anim.durationMs));
     const eased = 1 - Math.pow(1 - rawT, 3);
 
-    state.scale = anim.startScale + (anim.targetScale - anim.startScale) * eased;
+    state.scale = anim.start.scale + (anim.target.scale - anim.start.scale) * eased;
     state.offsetX =
-      anim.startOffsetX + (anim.targetOffsetX - anim.startOffsetX) * eased;
+      anim.start.offsetX + (anim.target.offsetX - anim.start.offsetX) * eased;
     state.offsetY =
-      anim.startOffsetY + (anim.targetOffsetY - anim.startOffsetY) * eased;
+      anim.start.offsetY + (anim.target.offsetY - anim.start.offsetY) * eased;
     clampOffsets();
 
     if (rawT >= 1) {
@@ -324,10 +329,6 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
       return false;
     }
     return true;
-  }
-
-  function cancelAnimation(): void {
-    activeAnimation = null;
   }
 
   function getPinchGeometry(): { dist: number; midX: number; midY: number } {
@@ -463,7 +464,6 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     zoomAtScreenPoint,
     animateToScenePoint,
     tickAnimation,
-    cancelAnimation,
     onPointerDown,
     onPointerMove,
     onPointerUp,

@@ -57,11 +57,8 @@ async function bootstrap(): Promise<void> {
       viewportHeight: window.innerHeight,
     });
 
-    let hasActiveCheckoff = false;
-    let lastDisplayedCooldownSec = 0;
-
-    const hud = createHudController(
-      {
+    const hud = createHudController({
+      elements: {
         topBar: getRequiredElement<HTMLElement>("topBar"),
         progressCounter: getRequiredElement<HTMLElement>("progressCounter"),
         hintButton: getRequiredElement<HTMLButtonElement>("hintButton"),
@@ -88,9 +85,9 @@ async function bootstrap(): Promise<void> {
       },
       game,
       baseUrl,
-      loadedScene.scene.title,
-      loadedScene.scene.id,
-      {
+      sceneTitle: loadedScene.scene.title,
+      sceneId: loadedScene.scene.id,
+      callbacks: {
         onHintRequested(nowMs) {
           const result = game.requestHint(nowMs);
           if (result.status === "activated") {
@@ -102,22 +99,17 @@ async function bootstrap(): Promise<void> {
                 nowMs,
               },
             );
-            lastDisplayedCooldownSec = Math.ceil(
-              game.getHintCooldown(nowMs).remainingMs / 1000,
-            );
             hud.sync(nowMs);
           }
         },
         onPlayAgain() {
-          hasActiveCheckoff = false;
-          lastDisplayedCooldownSec = 0;
           syncViewportInsets(true);
         },
         onAdmireModeChange(admiring) {
           syncViewportInsets(admiring);
         },
       },
-    );
+    });
 
     const renderer = createSceneRenderer(canvas, loadedScene, camera, game);
     renderer.resize(window.innerWidth, window.innerHeight);
@@ -179,9 +171,6 @@ async function bootstrap(): Promise<void> {
             createdAtMs: nowMs,
           });
           hud.sync(nowMs);
-          if (outcome.traySlotCompleted) {
-            hasActiveCheckoff = true;
-          }
         } else {
           renderer.addTapFeedback({
             kind: "miss",
@@ -214,21 +203,7 @@ async function bootstrap(): Promise<void> {
 
     const frame = (nowMs: number): void => {
       camera.tickAnimation(nowMs);
-
-      const cooldown = game.getHintCooldown(nowMs);
-      const cooldownSec = cooldown.available ? 0 : Math.ceil(cooldown.remainingMs / 1000);
-      const cooldownChanged = cooldownSec !== lastDisplayedCooldownSec;
-
-      if (hasActiveCheckoff || cooldownChanged) {
-        lastDisplayedCooldownSec = cooldownSec;
-        hud.sync(nowMs);
-        if (hasActiveCheckoff) {
-          hasActiveCheckoff = game
-            .getTraySlots(nowMs)
-            .some((slot) => slot.status === "checking-off");
-        }
-      }
-
+      hud.tick(nowMs);
       renderer.render(nowMs);
       requestAnimationFrame(frame);
     };
