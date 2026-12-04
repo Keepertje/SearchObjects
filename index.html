@@ -11,6 +11,66 @@
   <body>
     <canvas id="sceneCanvas" aria-label="Village Bakery search-and-find Scene"></canvas>
 
+    <header class="top-bar hidden" id="topBar">
+      <div class="top-bar-inner">
+        <div
+          class="progress-pill"
+          id="progressCounter"
+          role="status"
+          aria-live="polite"
+        >
+          0 / 0
+        </div>
+        <button type="button" class="reset-button" id="resetButton">
+          Reset
+        </button>
+      </div>
+    </header>
+
+    <aside
+      class="target-tray hidden"
+      id="targetTray"
+      aria-label="Target Tray"
+    >
+      <div class="target-tray-scroll" id="targetTrayList"></div>
+      <p class="target-tray-empty hidden" id="targetTrayEmpty">
+        All Targets found!
+      </p>
+    </aside>
+
+    <div
+      class="modal-backdrop is-hidden"
+      id="resetModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="resetModalTitle"
+      aria-hidden="true"
+    >
+      <div class="modal-card">
+        <h2 class="modal-title" id="resetModalTitle">Reset progress?</h2>
+        <p class="modal-body">
+          This clears your found Targets in this Scene so you can search from
+          the beginning.
+        </p>
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="modal-button modal-button-secondary"
+            id="resetCancelButton"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="modal-button modal-button-danger"
+            id="resetConfirmButton"
+          >
+            Reset Scene
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div class="loading-overlay" id="loadingOverlay" role="status" aria-live="polite">
       <div class="loading-card">
         <p class="loading-eyebrow">Louise &amp; Thelma</p>
@@ -30,10 +90,6 @@
         </div>
         <p class="loading-percent" id="loadingPercent">0%</p>
       </div>
-    </div>
-
-    <div class="status-pill hidden" id="statusPill" aria-live="polite">
-      Pinch or scroll to zoom · Drag to pan · Tap a Target
     </div>
 
     <script type="module" src="/src/main.ts"></script>
