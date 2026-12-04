@@ -7,6 +7,44 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Louise &amp; Thelma — Village Bakery</title>
+    <meta
+      name="description"
+      content="Explore the cozy Village Bakery &amp; Café Scene to find Louise, Thelma, and hidden bakery treasures."
+    />
+    <meta name="theme-color" content="#2a211c" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+    <!-- Open Graph / Messaging Link Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Louise &amp; Thelma" />
+    <meta property="og:title" content="Louise &amp; Thelma — Village Bakery" />
+    <meta
+      property="og:description"
+      content="Explore the cozy Village Bakery &amp; Café Scene to find Louise, Thelma, and hidden bakery treasures."
+    />
+    <meta property="og:url" content="https://keepertje.github.io/SearchObjects/" />
+    <meta
+      property="og:image"
+      content="https://keepertje.github.io/SearchObjects/og-preview.jpg"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Louise and Thelma celebrating together at the Village Bakery"
+    />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Louise &amp; Thelma — Village Bakery" />
+    <meta
+      name="twitter:description"
+      content="Explore the cozy Village Bakery &amp; Café Scene to find Louise, Thelma, and hidden bakery treasures."
+    />
+    <meta
+      name="twitter:image"
+      content="https://keepertje.github.io/SearchObjects/og-preview.jpg"
+    />
   </head>
   <body>
     <canvas id="sceneCanvas" aria-label="Village Bakery search-and-find Scene"></canvas>
@@ -21,9 +59,14 @@
         >
           0 / 0
         </div>
-        <button type="button" class="reset-button" id="resetButton">
-          Reset
-        </button>
+        <div class="top-bar-actions">
+          <button type="button" class="hint-button" id="hintButton">
+            Hint
+          </button>
+          <button type="button" class="reset-button" id="resetButton">
+            Reset
+          </button>
+        </div>
       </div>
     </header>
 
@@ -38,6 +81,103 @@
       </p>
     </aside>
 
+    <!-- Admire Scene floating toggle -->
+    <div class="admire-banner hidden" id="admireBanner">
+      <button type="button" class="admire-return-button" id="exitAdmireButton">
+        Back to Celebration
+      </button>
+    </div>
+
+    <!-- Compact dismissible Welcome card -->
+    <div
+      class="modal-backdrop welcome-backdrop is-hidden"
+      id="welcomeOverlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="welcomeTitle"
+      aria-hidden="true"
+    >
+      <div class="modal-card welcome-card">
+        <img
+          class="duo-illustration"
+          id="welcomeImage"
+          alt="Louise and Thelma at the Village Bakery"
+          draggable="false"
+        />
+        <p class="card-eyebrow">Louise &amp; Thelma</p>
+        <h2 class="modal-title" id="welcomeTitle">Welcome to the Village Bakery</h2>
+        <p class="modal-body">
+          Pan and zoom around the bakery Scene to spot <strong>Louise</strong>,
+          <strong>Thelma</strong>, and every Hidden Object in the Target Tray.
+        </p>
+        <button
+          type="button"
+          class="modal-button modal-button-primary"
+          id="welcomePlayButton"
+        >
+          Play
+        </button>
+        <p class="welcome-dismiss-hint">Tap anywhere to start searching</p>
+      </div>
+    </div>
+
+    <!-- Completion Celebration overlay -->
+    <div
+      class="modal-backdrop completion-backdrop is-hidden"
+      id="completionOverlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="completionTitle"
+      aria-hidden="true"
+    >
+      <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+      <div class="modal-card completion-card">
+        <img
+          class="duo-illustration"
+          id="completionImage"
+          alt="Louise and Thelma celebrating"
+          draggable="false"
+        />
+        <p class="card-eyebrow">Scene Complete!</p>
+        <h2 class="modal-title" id="completionTitle">Wonderful Eye!</h2>
+        <p class="modal-body" id="completionSummary">
+          You found every Target — Louise &amp; Thelma are celebrating!
+        </p>
+        <div class="completion-actions">
+          <button
+            type="button"
+            class="modal-button modal-button-primary"
+            id="playAgainButton"
+          >
+            Play again
+          </button>
+          <div class="completion-secondary-actions">
+            <button
+              type="button"
+              class="modal-button modal-button-secondary"
+              id="admireSceneButton"
+            >
+              Admire Scene
+            </button>
+            <button
+              type="button"
+              class="modal-button modal-button-secondary"
+              id="shareButton"
+            >
+              Share
+            </button>
+          </div>
+        </div>
+        <p
+          class="share-feedback"
+          id="shareFeedback"
+          role="status"
+          aria-live="polite"
+        ></p>
+      </div>
+    </div>
+
+    <!-- Confirmed Reset modal -->
     <div
       class="modal-backdrop is-hidden"
       id="resetModal"
