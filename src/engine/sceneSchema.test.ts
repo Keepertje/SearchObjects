@@ -151,6 +151,42 @@ describe("validateSceneDefinition", () => {
     expect(() => validateSceneDefinition(duplicateTarget)).toThrow(/duplicate/i);
   });
 
+  it("accepts optional non-clickable decoy sprites and rejects invalid decoy fields", () => {
+    const withDecoys = {
+      ...makeValidScene(),
+      decoys: [
+        {
+          id: "pastry-brush-1",
+          label: "Pastry Brush",
+          sprite: "scenes/village-bakery/sprites/pastry-brush.webp",
+          x: 0.32,
+          y: 0.34,
+          width: 0.04,
+          height: 0.03,
+          rotation: 15,
+          shadowPreset: "subtle",
+          zIndex: 10,
+        },
+      ],
+    };
+    const scene = validateSceneDefinition(withDecoys);
+    expect(scene.decoys).toHaveLength(1);
+    expect(scene.decoys?.[0]?.id).toBe("pastry-brush-1");
+    expect(scene.decoys?.[0]?.rotation).toBe(15);
+
+    const dupDecoy = {
+      ...withDecoys,
+      decoys: [withDecoys.decoys[0], { ...withDecoys.decoys[0] }],
+    };
+    expect(() => validateSceneDefinition(dupDecoy)).toThrow(/duplicate decoy id/i);
+
+    const badShadow = {
+      ...withDecoys,
+      decoys: [{ ...withDecoys.decoys[0], shadowPreset: "neon" }],
+    };
+    expect(() => validateSceneDefinition(badShadow)).toThrow(/shadowPreset/i);
+  });
+
   it("validates the production Village Bakery Scene, counts, and on-disk asset references", () => {
     const index = validateSceneIndex(indexManifestJson);
     expect(index.defaultSceneId).toBe("village-bakery");
@@ -187,6 +223,7 @@ describe("validateSceneDefinition", () => {
       ...scene.trayEntries.map((entry) => entry.thumbnail),
       ...scene.targets.map((target) => target.sprite),
       ...scene.cutouts.map((cutout) => cutout.sprite),
+      ...(scene.decoys ?? []).map((decoy) => decoy.sprite),
     ]);
 
     for (const assetPath of assetPaths) {

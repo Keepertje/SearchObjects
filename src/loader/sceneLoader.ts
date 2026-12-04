@@ -111,6 +111,9 @@ export async function loadScene(
   for (const cutout of scene.cutouts) {
     assetPaths.add(cutout.sprite);
   }
+  for (const decoy of scene.decoys ?? []) {
+    assetPaths.add(decoy.sprite);
+  }
 
   const paths = Array.from(assetPaths);
   const total = paths.length;

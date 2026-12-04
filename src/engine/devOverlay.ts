@@ -64,6 +64,9 @@ function cloneScene(scene: SceneDefinition): SceneDefinition {
     trayEntries: scene.trayEntries.map((entry) => ({ ...entry })),
     targets: scene.targets.map((target) => ({ ...target })),
     cutouts: scene.cutouts.map((cutout) => ({ ...cutout })),
+    ...(scene.decoys
+      ? { decoys: scene.decoys.map((decoy) => ({ ...decoy })) }
+      : {}),
   };
 }
 

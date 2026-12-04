@@ -2,6 +2,7 @@ import { type CameraEngine, MIN_TAP_SIZE_CSS_PX } from "../engine/camera.ts";
 import type { DevMode, DevOverlayState } from "../engine/devOverlay.ts";
 import type { GameEngine } from "../engine/gameEngine.ts";
 import type {
+  DecoyPlacement,
   ForegroundCutout,
   SceneDefinition,
   ShadowPreset,
@@ -31,6 +32,7 @@ export interface SceneRenderer {
 
 type RenderLayer =
   | { kind: "target"; zIndex: number; target: TargetPlacement }
+  | { kind: "decoy"; zIndex: number; decoy: DecoyPlacement }
   | { kind: "cutout"; zIndex: number; cutout: ForegroundCutout };
 
 interface SparkleRay {
@@ -119,6 +121,11 @@ function buildSortedLayers(scene: SceneDefinition): RenderLayer[] {
       kind: "target" as const,
       zIndex: target.zIndex,
       target,
+    })),
+    ...(scene.decoys ?? []).map((decoy) => ({
+      kind: "decoy" as const,
+      zIndex: decoy.zIndex,
+      decoy,
     })),
     ...scene.cutouts.map((cutout) => ({
       kind: "cutout" as const,
@@ -301,7 +308,12 @@ export function createSceneRenderer(
         if (!renderState.visible) continue;
       }
 
-      const placement = layer.kind === "target" ? layer.target : layer.cutout;
+      const placement =
+        layer.kind === "target"
+          ? layer.target
+          : layer.kind === "decoy"
+            ? layer.decoy
+            : layer.cutout;
       const sprite = images.get(placement.sprite);
       if (!sprite) continue;
 
@@ -322,6 +334,11 @@ export function createSceneRenderer(
         }
         context.globalAlpha = renderState.opacity;
         applyShadowPreset(context, layer.target.shadowPreset);
+      } else if (layer.kind === "decoy") {
+        if (layer.decoy.rotation !== 0) {
+          context.rotate((layer.decoy.rotation * Math.PI) / 180);
+        }
+        applyShadowPreset(context, layer.decoy.shadowPreset);
       }
 
       context.drawImage(sprite, -w / 2, -h / 2, w, h);
