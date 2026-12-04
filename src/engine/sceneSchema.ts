@@ -46,6 +46,19 @@ export interface ForegroundCutout {
   zIndex: number;
 }
 
+export interface DecoyPlacement {
+  id: string;
+  label: string;
+  sprite: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  shadowPreset: ShadowPreset;
+  zIndex: number;
+}
+
 export interface SceneDefinition {
   id: string;
   title: string;
@@ -55,6 +68,7 @@ export interface SceneDefinition {
   trayEntries: TrayEntry[];
   targets: TargetPlacement[];
   cutouts: ForegroundCutout[];
+  decoys?: DecoyPlacement[];
 }
 
 const VALID_TRAY_KINDS = new Set<TrayEntryKind>(["character", "hidden-object"]);
@@ -312,6 +326,51 @@ export function validateSceneDefinition(data: unknown): SceneDefinition {
     };
   });
 
+  let decoys: DecoyPlacement[] | undefined;
+  if (data["decoys"] !== undefined) {
+    if (!Array.isArray(data["decoys"])) {
+      throw new Error("Invalid Scene schema: decoys must be an array");
+    }
+    const decoyIds = new Set<string>();
+    decoys = data["decoys"].map((raw, idx) => {
+      if (!isRecord(raw)) {
+        throw new Error(`Invalid Scene schema: decoys[${idx}] must be an object`);
+      }
+      const decoyId = assertNonEmptyString(raw["id"], `decoys[${idx}].id`);
+      if (decoyIds.has(decoyId)) {
+        throw new Error(`Invalid Scene schema: duplicate decoy id "${decoyId}"`);
+      }
+      decoyIds.add(decoyId);
+
+      const rotation =
+        raw["rotation"] === undefined
+          ? 0
+          : assertFiniteNumber(raw["rotation"], `decoys[${idx}].rotation`);
+      const shadowPreset = raw["shadowPreset"] ?? "subtle";
+      if (
+        typeof shadowPreset !== "string" ||
+        !VALID_SHADOW_PRESETS.has(shadowPreset as ShadowPreset)
+      ) {
+        throw new Error(
+          `Invalid Scene schema: decoys[${idx}].shadowPreset "${String(shadowPreset)}" is not valid`,
+        );
+      }
+
+      return {
+        id: decoyId,
+        label: assertNonEmptyString(raw["label"], `decoys[${idx}].label`),
+        sprite: assertNonEmptyString(raw["sprite"], `decoys[${idx}].sprite`),
+        x: assertNormalizedCoord(raw["x"], `decoys[${idx}].x`),
+        y: assertNormalizedCoord(raw["y"], `decoys[${idx}].y`),
+        width: assertNormalizedSize(raw["width"], `decoys[${idx}].width`),
+        height: assertNormalizedSize(raw["height"], `decoys[${idx}].height`),
+        rotation,
+        shadowPreset: shadowPreset as ShadowPreset,
+        zIndex: assertFiniteNumber(raw["zIndex"], `decoys[${idx}].zIndex`),
+      };
+    });
+  }
+
   return {
     id,
     title,
@@ -321,5 +380,6 @@ export function validateSceneDefinition(data: unknown): SceneDefinition {
     trayEntries,
     targets,
     cutouts,
+    ...(decoys !== undefined ? { decoys } : {}),
   };
 }

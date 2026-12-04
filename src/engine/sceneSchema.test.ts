@@ -151,14 +151,86 @@ describe("validateSceneDefinition", () => {
     expect(() => validateSceneDefinition(duplicateTarget)).toThrow(/duplicate/i);
   });
 
-  it("validates the bundled public Scene index and village-bakery placeholder Scene", () => {
+  it("accepts optional non-clickable decoy sprites and rejects invalid decoy fields", () => {
+    const withDecoys = {
+      ...makeValidScene(),
+      decoys: [
+        {
+          id: "pastry-brush-1",
+          label: "Pastry Brush",
+          sprite: "scenes/village-bakery/sprites/pastry-brush.webp",
+          x: 0.32,
+          y: 0.34,
+          width: 0.04,
+          height: 0.03,
+          rotation: 15,
+          shadowPreset: "subtle",
+          zIndex: 10,
+        },
+      ],
+    };
+    const scene = validateSceneDefinition(withDecoys);
+    expect(scene.decoys).toHaveLength(1);
+    expect(scene.decoys?.[0]?.id).toBe("pastry-brush-1");
+    expect(scene.decoys?.[0]?.rotation).toBe(15);
+
+    const dupDecoy = {
+      ...withDecoys,
+      decoys: [withDecoys.decoys[0], { ...withDecoys.decoys[0] }],
+    };
+    expect(() => validateSceneDefinition(dupDecoy)).toThrow(/duplicate decoy id/i);
+
+    const badShadow = {
+      ...withDecoys,
+      decoys: [{ ...withDecoys.decoys[0], shadowPreset: "neon" }],
+    };
+    expect(() => validateSceneDefinition(badShadow)).toThrow(/shadowPreset/i);
+  });
+
+  it("validates the production Village Bakery Scene, counts, and on-disk asset references", () => {
     const index = validateSceneIndex(indexManifestJson);
     expect(index.defaultSceneId).toBe("village-bakery");
 
     const scene = validateSceneDefinition(villageBakerySceneJson);
     expect(scene.id).toBe("village-bakery");
     expect(scene.width / scene.height).toBeCloseTo(3 / 4, 5);
-    expect(scene.targets.length).toBeGreaterThan(0);
-    expect(scene.cutouts.length).toBeGreaterThan(0);
+    expect(scene.background).toBe("scenes/village-bakery/background.webp");
+
+    // 18 Targets: 3 Louise, 3 Thelma, 12 Hidden Objects
+    expect(scene.targets).toHaveLength(18);
+    expect(scene.targets.filter((t) => t.trayEntryId === "louise")).toHaveLength(
+      3,
+    );
+    expect(scene.targets.filter((t) => t.trayEntryId === "thelma")).toHaveLength(
+      3,
+    );
+    expect(
+      scene.trayEntries.filter((e) => e.kind === "hidden-object"),
+    ).toHaveLength(12);
+
+    // 4-6 foreground cutouts
+    expect(scene.cutouts.length).toBeGreaterThanOrEqual(4);
+    expect(scene.cutouts.length).toBeLessThanOrEqual(6);
+
+    // Every referenced asset exists in public/
+    const bundledAssets = new Set(
+      Object.keys(
+        import.meta.glob("../../public/scenes/village-bakery/**/*.webp"),
+      ).map((filePath) => filePath.replace(/^(\.\.\/)+public\//, "")),
+    );
+    const assetPaths = new Set<string>([
+      scene.background,
+      ...scene.trayEntries.map((entry) => entry.thumbnail),
+      ...scene.targets.map((target) => target.sprite),
+      ...scene.cutouts.map((cutout) => cutout.sprite),
+      ...(scene.decoys ?? []).map((decoy) => decoy.sprite),
+    ]);
+
+    for (const assetPath of assetPaths) {
+      expect(
+        bundledAssets.has(assetPath),
+        `Expected asset "${assetPath}" to exist in public/`,
+      ).toBe(true);
+    }
   });
 });

@@ -1,13 +1,21 @@
-import type { CameraEngine } from "../engine/camera.ts";
+import { type CameraEngine, MIN_TAP_SIZE_CSS_PX } from "../engine/camera.ts";
+import type { DevMode, DevOverlayState } from "../engine/devOverlay.ts";
 import type { GameEngine } from "../engine/gameEngine.ts";
 import type {
+  DecoyPlacement,
   ForegroundCutout,
+  SceneDefinition,
   ShadowPreset,
   TargetPlacement,
 } from "../engine/sceneSchema.ts";
 import type { LoadedScene } from "../loader/sceneLoader.ts";
 
 export const MAX_RENDER_DPR = 2;
+
+interface DevOverlayRendererConfig {
+  mode: DevMode;
+  state: DevOverlayState;
+}
 
 export interface TapFeedback {
   kind: "hit" | "miss";
@@ -24,6 +32,7 @@ export interface SceneRenderer {
 
 type RenderLayer =
   | { kind: "target"; zIndex: number; target: TargetPlacement }
+  | { kind: "decoy"; zIndex: number; decoy: DecoyPlacement }
   | { kind: "cutout"; zIndex: number; cutout: ForegroundCutout };
 
 interface SparkleRay {
@@ -106,11 +115,131 @@ function applyShadowPreset(
   }
 }
 
+function buildSortedLayers(scene: SceneDefinition): RenderLayer[] {
+  return [
+    ...scene.targets.map((target) => ({
+      kind: "target" as const,
+      zIndex: target.zIndex,
+      target,
+    })),
+    ...(scene.decoys ?? []).map((decoy) => ({
+      kind: "decoy" as const,
+      zIndex: decoy.zIndex,
+      decoy,
+    })),
+    ...scene.cutouts.map((cutout) => ({
+      kind: "cutout" as const,
+      zIndex: cutout.zIndex,
+      cutout,
+    })),
+  ].sort((a, b) => a.zIndex - b.zIndex);
+}
+
+function drawOverlayLabel(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  color: string,
+): void {
+  ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+  const metrics = ctx.measureText(text);
+  const padX = 4;
+  const boxH = 14;
+  const boxW = metrics.width + padX * 2;
+  const top = y - boxH - 2;
+
+  ctx.fillStyle = "rgba(20, 15, 12, 0.82)";
+  ctx.fillRect(x, top, boxW, boxH);
+  ctx.fillStyle = color;
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + padX, top + boxH / 2 + 0.5);
+}
+
+function drawPlacementOverlayBox(
+  ctx: CanvasRenderingContext2D,
+  placement: TargetPlacement | ForegroundCutout,
+  activeScene: SceneDefinition,
+  camera: CameraEngine,
+  options: {
+    isSelected: boolean;
+    defaultColor: string;
+    showTapBox?: boolean;
+  },
+): void {
+  const center = camera.sceneToScreen(
+    placement.x * activeScene.width,
+    placement.y * activeScene.height,
+  );
+  const screenW = placement.width * activeScene.width * camera.state.scale;
+  const screenH = placement.height * activeScene.height * camera.state.scale;
+  const left = center.x - screenW / 2;
+  const top = center.y - screenH / 2;
+  const strokeColor = options.isSelected ? "#ffd700" : options.defaultColor;
+
+  if (options.showTapBox) {
+    const tapW = Math.max(screenW, MIN_TAP_SIZE_CSS_PX);
+    const tapH = Math.max(screenH, MIN_TAP_SIZE_CSS_PX);
+    ctx.strokeStyle = options.isSelected
+      ? "rgba(255, 215, 0, 0.9)"
+      : "rgba(255, 196, 77, 0.85)";
+    ctx.lineWidth = options.isSelected ? 1.75 : 1.25;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(center.x - tapW / 2, center.y - tapH / 2, tapW, tapH);
+  }
+
+  if (options.isSelected) {
+    ctx.fillStyle = "rgba(255, 215, 0, 0.15)";
+    ctx.fillRect(left, top, screenW, screenH);
+  }
+
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = options.isSelected ? 2.5 : 1.5;
+  ctx.setLineDash([]);
+  ctx.strokeRect(left, top, screenW, screenH);
+
+  ctx.fillStyle = strokeColor;
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, options.isSelected ? 3.5 : 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawOverlayLabel(ctx, placement.id, left, top, strokeColor);
+}
+
+function drawDevOverlay(
+  ctx: CanvasRenderingContext2D,
+  activeScene: SceneDefinition,
+  camera: CameraEngine,
+  devOverlay: DevOverlayRendererConfig,
+): void {
+  const selection = devOverlay.mode.edit ? devOverlay.state.getSelection() : null;
+
+  ctx.save();
+
+  for (const cutout of activeScene.cutouts) {
+    drawPlacementOverlayBox(ctx, cutout, activeScene, camera, {
+      isSelected: selection?.kind === "cutout" && selection.id === cutout.id,
+      defaultColor: "#d966ff",
+    });
+  }
+
+  for (const target of activeScene.targets) {
+    drawPlacementOverlayBox(ctx, target, activeScene, camera, {
+      isSelected: selection?.kind === "target" && selection.id === target.id,
+      defaultColor: "#38e8ff",
+      showTapBox: true,
+    });
+  }
+
+  ctx.restore();
+}
+
 export function createSceneRenderer(
   canvas: HTMLCanvasElement,
   loadedScene: LoadedScene,
   camera: CameraEngine,
   game: Pick<GameEngine, "getTargetRenderState" | "getActiveHint">,
+  devOverlay?: DevOverlayRendererConfig,
 ): SceneRenderer {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
@@ -119,18 +248,11 @@ export function createSceneRenderer(
   const context: CanvasRenderingContext2D = ctx;
 
   const { scene, images } = loadedScene;
-  const layers: RenderLayer[] = [
-    ...scene.targets.map((target) => ({
-      kind: "target" as const,
-      zIndex: target.zIndex,
-      target,
-    })),
-    ...scene.cutouts.map((cutout) => ({
-      kind: "cutout" as const,
-      zIndex: cutout.zIndex,
-      cutout,
-    })),
-  ].sort((a, b) => a.zIndex - b.zIndex);
+  const staticLayers = buildSortedLayers(scene);
+  const devActive = Boolean(
+    devOverlay && (devOverlay.mode.debug || devOverlay.mode.edit),
+  );
+  const devEdit = Boolean(devOverlay && devOverlay.mode.edit);
 
   let cssWidth = 1;
   let cssHeight = 1;
@@ -162,32 +284,43 @@ export function createSceneRenderer(
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, cssWidth, cssHeight);
 
+    const activeScene =
+      devEdit && devOverlay ? devOverlay.state.getScene() : scene;
+    const layers = devEdit ? buildSortedLayers(activeScene) : staticLayers;
+
     context.save();
     context.translate(camera.state.offsetX, camera.state.offsetY);
     context.scale(camera.state.scale, camera.state.scale);
 
     // 1. Background 3:4 Scene
-    const bg = images.get(scene.background);
+    const bg = images.get(activeScene.background);
     if (bg) {
-      context.drawImage(bg, 0, 0, scene.width, scene.height);
+      context.drawImage(bg, 0, 0, activeScene.width, activeScene.height);
     }
 
     // 2. Layered Target sprites and foreground cutouts sorted by zIndex
     for (const layer of layers) {
       let renderState = null;
       if (layer.kind === "target") {
-        renderState = game.getTargetRenderState(layer.target.id, nowMs);
+        renderState = devEdit
+          ? { visible: true, opacity: 1, scale: 1, removingProgress: null }
+          : game.getTargetRenderState(layer.target.id, nowMs);
         if (!renderState.visible) continue;
       }
 
-      const placement = layer.kind === "target" ? layer.target : layer.cutout;
+      const placement =
+        layer.kind === "target"
+          ? layer.target
+          : layer.kind === "decoy"
+            ? layer.decoy
+            : layer.cutout;
       const sprite = images.get(placement.sprite);
       if (!sprite) continue;
 
-      const cx = placement.x * scene.width;
-      const cy = placement.y * scene.height;
-      const w = placement.width * scene.width;
-      const h = placement.height * scene.height;
+      const cx = placement.x * activeScene.width;
+      const cy = placement.y * activeScene.height;
+      const w = placement.width * activeScene.width;
+      const h = placement.height * activeScene.height;
 
       context.save();
       context.translate(cx, cy);
@@ -201,6 +334,11 @@ export function createSceneRenderer(
         }
         context.globalAlpha = renderState.opacity;
         applyShadowPreset(context, layer.target.shadowPreset);
+      } else if (layer.kind === "decoy") {
+        if (layer.decoy.rotation !== 0) {
+          context.rotate((layer.decoy.rotation * Math.PI) / 180);
+        }
+        applyShadowPreset(context, layer.decoy.shadowPreset);
       }
 
       context.drawImage(sprite, -w / 2, -h / 2, w, h);
@@ -308,6 +446,10 @@ export function createSceneRenderer(
     }
 
     context.restore();
+
+    if (devActive && devOverlay) {
+      drawDevOverlay(context, activeScene, camera, devOverlay);
+    }
   }
 
   return {

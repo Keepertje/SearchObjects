@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" width="320" height="220">
-  <!-- Foreground cutout: Flour Sack (layered above peeking Louise) -->
-  <g stroke="#3e271a" stroke-width="8" stroke-linejoin="round">
-    <path d="M 46 56 C 46 28, 274 28, 274 56 L 292 174 C 292 200, 28 200, 28 174 Z" fill="#efe4cf"/>
-    <rect x="44" y="102" width="232" height="28" rx="8" fill="#c7b299" stroke="none"/>
-    <text x="160" y="124" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="26" font-weight="800" fill="#5c4330" stroke="none">FLOUR</text>
-  </g>
-</svg>
