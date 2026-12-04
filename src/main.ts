@@ -24,10 +24,12 @@ function getBrowserStorage(): StorageAdapter | undefined {
 async function bootstrap(): Promise<void> {
   const canvas = getRequiredElement<HTMLCanvasElement>("sceneCanvas");
   const loadingOverlay = getRequiredElement<HTMLDivElement>("loadingOverlay");
-  const loadingSubtitle = getRequiredElement<HTMLParagraphElement>("loadingSubtitle");
+  const loadingSubtitle =
+    getRequiredElement<HTMLParagraphElement>("loadingSubtitle");
   const loadingProgress = getRequiredElement<HTMLDivElement>("loadingProgress");
   const loadingBarFill = getRequiredElement<HTMLDivElement>("loadingBarFill");
-  const loadingPercent = getRequiredElement<HTMLParagraphElement>("loadingPercent");
+  const loadingPercent =
+    getRequiredElement<HTMLParagraphElement>("loadingPercent");
 
   const setProgress = (loaded: number, total: number): void => {
     const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
@@ -67,21 +69,28 @@ async function bootstrap(): Promise<void> {
         targetTrayList: getRequiredElement<HTMLElement>("targetTrayList"),
         targetTrayEmpty: getRequiredElement<HTMLElement>("targetTrayEmpty"),
         admireBanner: getRequiredElement<HTMLElement>("admireBanner"),
-        exitAdmireButton: getRequiredElement<HTMLButtonElement>("exitAdmireButton"),
+        exitAdmireButton:
+          getRequiredElement<HTMLButtonElement>("exitAdmireButton"),
         welcomeOverlay: getRequiredElement<HTMLElement>("welcomeOverlay"),
         welcomeImage: getRequiredElement<HTMLImageElement>("welcomeImage"),
-        welcomePlayButton: getRequiredElement<HTMLButtonElement>("welcomePlayButton"),
+        welcomePlayButton:
+          getRequiredElement<HTMLButtonElement>("welcomePlayButton"),
         completionOverlay: getRequiredElement<HTMLElement>("completionOverlay"),
-        completionImage: getRequiredElement<HTMLImageElement>("completionImage"),
+        completionImage:
+          getRequiredElement<HTMLImageElement>("completionImage"),
         completionSummary: getRequiredElement<HTMLElement>("completionSummary"),
         confettiLayer: getRequiredElement<HTMLElement>("confettiLayer"),
-        playAgainButton: getRequiredElement<HTMLButtonElement>("playAgainButton"),
-        admireSceneButton: getRequiredElement<HTMLButtonElement>("admireSceneButton"),
+        playAgainButton:
+          getRequiredElement<HTMLButtonElement>("playAgainButton"),
+        admireSceneButton:
+          getRequiredElement<HTMLButtonElement>("admireSceneButton"),
         shareButton: getRequiredElement<HTMLButtonElement>("shareButton"),
         shareFeedback: getRequiredElement<HTMLElement>("shareFeedback"),
         resetModal: getRequiredElement<HTMLElement>("resetModal"),
-        resetCancelButton: getRequiredElement<HTMLButtonElement>("resetCancelButton"),
-        resetConfirmButton: getRequiredElement<HTMLButtonElement>("resetConfirmButton"),
+        resetCancelButton:
+          getRequiredElement<HTMLButtonElement>("resetCancelButton"),
+        resetConfirmButton:
+          getRequiredElement<HTMLButtonElement>("resetConfirmButton"),
       },
       game,
       baseUrl,
@@ -140,17 +149,29 @@ async function bootstrap(): Promise<void> {
       } catch {
         // Synthetic pointer events in some browsers may not support capture
       }
-      const result = camera.onPointerDown(event.pointerId, event.clientX, event.clientY);
+      const result = camera.onPointerDown(
+        event.pointerId,
+        event.clientX,
+        event.clientY,
+      );
       updateCursor(result.mode);
     });
 
     canvas.addEventListener("pointermove", (event) => {
-      const result = camera.onPointerMove(event.pointerId, event.clientX, event.clientY);
+      const result = camera.onPointerMove(
+        event.pointerId,
+        event.clientX,
+        event.clientY,
+      );
       updateCursor(result.mode);
     });
 
     canvas.addEventListener("pointerup", (event) => {
-      const result = camera.onPointerUp(event.pointerId, event.clientX, event.clientY);
+      const result = camera.onPointerUp(
+        event.pointerId,
+        event.clientX,
+        event.clientY,
+      );
       updateCursor(result.mode);
 
       if (result.tap && isGameplayTapAllowed()) {

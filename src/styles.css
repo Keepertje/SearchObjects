@@ -31,7 +31,8 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overscroll-behavior: none;
 }
 
@@ -110,7 +111,11 @@ body {
 .reset-button {
   font-family: inherit;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 100ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease,
+    transform 100ms ease;
 }
 
 .hint-button {
@@ -275,7 +280,9 @@ body {
   font-weight: 800;
   opacity: 0;
   transform: scale(0.75);
-  transition: opacity 160ms ease, transform 180ms ease;
+  transition:
+    opacity 160ms ease,
+    transform 180ms ease;
   pointer-events: none;
 }
 
@@ -386,7 +393,9 @@ body {
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
-  transition: background-color 140ms ease, transform 100ms ease;
+  transition:
+    background-color 140ms ease,
+    transform 100ms ease;
 }
 
 .admire-return-button:hover {
@@ -410,7 +419,9 @@ body {
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   opacity: 1;
-  transition: opacity 180ms ease, visibility 180ms ease;
+  transition:
+    opacity 180ms ease,
+    visibility 180ms ease;
 }
 
 .modal-backdrop.is-hidden {
@@ -458,7 +469,9 @@ body {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 100ms ease, opacity 140ms ease;
+  transition:
+    transform 100ms ease,
+    opacity 140ms ease;
 }
 
 .modal-button:active {
@@ -610,7 +623,9 @@ body {
   background: radial-gradient(circle at 50% 35%, #3d2e25 0%, #2a211c 75%);
   z-index: 30;
   opacity: 1;
-  transition: opacity 360ms ease, visibility 360ms ease;
+  transition:
+    opacity 360ms ease,
+    visibility 360ms ease;
 }
 
 .loading-overlay.is-hidden {

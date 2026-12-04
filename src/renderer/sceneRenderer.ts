@@ -17,7 +17,11 @@ export interface TapFeedback {
 }
 
 export interface SceneRenderer {
-  resize(viewportWidth: number, viewportHeight: number, devicePixelRatio?: number): number;
+  resize(
+    viewportWidth: number,
+    viewportHeight: number,
+    devicePixelRatio?: number,
+  ): number;
   addTapFeedback(feedback: TapFeedback): void;
   render(nowMs: number): void;
 }
@@ -214,7 +218,10 @@ export function createSceneRenderer(
 
     for (const fb of feedbacks) {
       const duration = getFeedbackDurationMs(fb.kind);
-      const progress = Math.min(1, Math.max(0, (nowMs - fb.createdAtMs) / duration));
+      const progress = Math.min(
+        1,
+        Math.max(0, (nowMs - fb.createdAtMs) / duration),
+      );
       const invScale = 1 / camera.state.scale;
 
       context.save();
@@ -231,13 +238,15 @@ export function createSceneRenderer(
         context.stroke();
 
         // Radiating 4-point sparkles
-        const starScale = progress < 0.35 ? progress / 0.35 : 1 - (progress - 0.35) / 0.65;
+        const starScale =
+          progress < 0.35 ? progress / 0.35 : 1 - (progress - 0.35) / 0.65;
         context.globalAlpha = Math.max(0, alpha);
         for (const ray of SPARKLE_RAYS) {
           const dist = (6 + easeOut * ray.distancePx) * invScale;
           const sx = fb.sceneX + Math.cos(ray.angle) * dist;
           const sy = fb.sceneY + Math.sin(ray.angle) * dist;
-          const radius = Math.max(0.5, ray.sizePx * (0.45 + 0.75 * starScale)) * invScale;
+          const radius =
+            Math.max(0.5, ray.sizePx * (0.45 + 0.75 * starScale)) * invScale;
           context.fillStyle = ray.color;
           drawFourPointStar(context, sx, sy, radius);
         }
@@ -285,7 +294,13 @@ export function createSceneRenderer(
       radial.addColorStop(1, "rgba(245, 185, 66, 0)");
       context.fillStyle = radial;
       context.beginPath();
-      context.arc(hint.centerX, hint.centerY, ringRadius * 1.15, 0, Math.PI * 2);
+      context.arc(
+        hint.centerX,
+        hint.centerY,
+        ringRadius * 1.15,
+        0,
+        Math.PI * 2,
+      );
       context.fill();
 
       // Outer pulsing soft halo ring

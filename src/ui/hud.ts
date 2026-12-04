@@ -60,7 +60,9 @@ function setModalOpen(el: HTMLElement, open: boolean): void {
   el.setAttribute("aria-hidden", String(!open));
 }
 
-export function createHudController(options: HudControllerOptions): HudController {
+export function createHudController(
+  options: HudControllerOptions,
+): HudController {
   const { elements, game, baseUrl, sceneTitle, sceneId, callbacks } = options;
   const slotRefs = new Map<string, SlotDomRefs>();
   const celebration = createCelebrationController({
@@ -72,7 +74,10 @@ export function createHudController(options: HudControllerOptions): HudControlle
   let lastDisplayedCooldownSec = 0;
 
   // Set duo illustration for Welcome card and Completion celebration
-  const duoUrl = resolveAssetUrl(baseUrl, `scenes/${sceneId}/celebration-duo.webp`);
+  const duoUrl = resolveAssetUrl(
+    baseUrl,
+    `scenes/${sceneId}/celebration-duo.webp`,
+  );
   elements.welcomeImage.src = duoUrl;
   elements.completionImage.src = duoUrl;
 
@@ -122,7 +127,10 @@ export function createHudController(options: HudControllerOptions): HudControlle
     const refs = slotRefs.get(slot.id);
     if (!refs) return;
 
-    refs.root.classList.toggle("is-checking-off", slot.status === "checking-off");
+    refs.root.classList.toggle(
+      "is-checking-off",
+      slot.status === "checking-off",
+    );
     refs.root.classList.toggle("is-collapsed", slot.status === "collapsed");
     refs.root.setAttribute("aria-hidden", String(slot.status === "collapsed"));
 
@@ -144,7 +152,10 @@ export function createHudController(options: HudControllerOptions): HudControlle
   function syncHintButton(nowMs?: number): void {
     const progress = game.getProgress();
     const admiring = game.isAdmireMode();
-    elements.hintButton.classList.toggle("hidden", progress.isComplete || admiring);
+    elements.hintButton.classList.toggle(
+      "hidden",
+      progress.isComplete || admiring,
+    );
 
     if (progress.isComplete || admiring) {
       elements.hintButton.disabled = true;
@@ -231,7 +242,8 @@ export function createHudController(options: HudControllerOptions): HudControlle
     (event) => {
       if (
         Math.abs(event.deltaY) > Math.abs(event.deltaX) &&
-        elements.targetTrayList.scrollWidth > elements.targetTrayList.clientWidth
+        elements.targetTrayList.scrollWidth >
+          elements.targetTrayList.clientWidth
       ) {
         event.preventDefault();
         elements.targetTrayList.scrollLeft += event.deltaY;

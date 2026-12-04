@@ -71,7 +71,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function assertNonEmptyString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim().length === 0) {
-    throw new Error(`Invalid Scene schema: "${field}" must be a non-empty string`);
+    throw new Error(
+      `Invalid Scene schema: "${field}" must be a non-empty string`,
+    );
   }
   return value.trim();
 }
@@ -167,7 +169,9 @@ export function validateSceneDefinition(data: unknown): SceneDefinition {
   const background = assertNonEmptyString(data["background"], "background");
 
   if (!Array.isArray(data["trayEntries"]) || data["trayEntries"].length === 0) {
-    throw new Error("Invalid Scene schema: trayEntries must be a non-empty array");
+    throw new Error(
+      "Invalid Scene schema: trayEntries must be a non-empty array",
+    );
   }
   if (!Array.isArray(data["targets"]) || data["targets"].length === 0) {
     throw new Error("Invalid Scene schema: targets must be a non-empty array");
@@ -179,13 +183,20 @@ export function validateSceneDefinition(data: unknown): SceneDefinition {
   const trayMap = new Map<string, TrayEntry>();
   const trayEntries: TrayEntry[] = data["trayEntries"].map((raw, idx) => {
     if (!isRecord(raw)) {
-      throw new Error(`Invalid Scene schema: trayEntries[${idx}] must be an object`);
+      throw new Error(
+        `Invalid Scene schema: trayEntries[${idx}] must be an object`,
+      );
     }
     const entryId = assertNonEmptyString(raw["id"], `trayEntries[${idx}].id`);
     if (trayMap.has(entryId)) {
-      throw new Error(`Invalid Scene schema: duplicate trayEntry id "${entryId}"`);
+      throw new Error(
+        `Invalid Scene schema: duplicate trayEntry id "${entryId}"`,
+      );
     }
-    const label = assertNonEmptyString(raw["label"], `trayEntries[${idx}].label`);
+    const label = assertNonEmptyString(
+      raw["label"],
+      `trayEntries[${idx}].label`,
+    );
     const thumbnail = assertNonEmptyString(
       raw["thumbnail"],
       `trayEntries[${idx}].thumbnail`,
@@ -196,12 +207,18 @@ export function validateSceneDefinition(data: unknown): SceneDefinition {
       );
     }
     const kind = raw["kind"];
-    if (typeof kind !== "string" || !VALID_TRAY_KINDS.has(kind as TrayEntryKind)) {
+    if (
+      typeof kind !== "string" ||
+      !VALID_TRAY_KINDS.has(kind as TrayEntryKind)
+    ) {
       throw new Error(
         `Invalid Scene schema: trayEntries[${idx}].kind must be "character" or "hidden-object"`,
       );
     }
-    const count = assertPositiveNumber(raw["count"], `trayEntries[${idx}].count`);
+    const count = assertPositiveNumber(
+      raw["count"],
+      `trayEntries[${idx}].count`,
+    );
     if (!Number.isInteger(count)) {
       throw new Error(
         `Invalid Scene schema: trayEntries[${idx}].count must be an integer`,
@@ -225,11 +242,15 @@ export function validateSceneDefinition(data: unknown): SceneDefinition {
 
   const targets: TargetPlacement[] = data["targets"].map((raw, idx) => {
     if (!isRecord(raw)) {
-      throw new Error(`Invalid Scene schema: targets[${idx}] must be an object`);
+      throw new Error(
+        `Invalid Scene schema: targets[${idx}] must be an object`,
+      );
     }
     const targetId = assertNonEmptyString(raw["id"], `targets[${idx}].id`);
     if (targetIds.has(targetId)) {
-      throw new Error(`Invalid Scene schema: duplicate target id "${targetId}"`);
+      throw new Error(
+        `Invalid Scene schema: duplicate target id "${targetId}"`,
+      );
     }
     targetIds.add(targetId);
 
@@ -242,10 +263,16 @@ export function validateSceneDefinition(data: unknown): SceneDefinition {
         `Invalid Scene schema: targets[${idx}].trayEntryId "${trayEntryId}" not found in trayEntries`,
       );
     }
-    targetCountByTray.set(trayEntryId, (targetCountByTray.get(trayEntryId) ?? 0) + 1);
+    targetCountByTray.set(
+      trayEntryId,
+      (targetCountByTray.get(trayEntryId) ?? 0) + 1,
+    );
 
     const label = assertNonEmptyString(raw["label"], `targets[${idx}].label`);
-    const sprite = assertNonEmptyString(raw["sprite"], `targets[${idx}].sprite`);
+    const sprite = assertNonEmptyString(
+      raw["sprite"],
+      `targets[${idx}].sprite`,
+    );
     const x = assertNormalizedCoord(raw["x"], `targets[${idx}].x`);
     const y = assertNormalizedCoord(raw["y"], `targets[${idx}].y`);
     const w = assertNormalizedSize(raw["width"], `targets[${idx}].width`);
@@ -292,11 +319,15 @@ export function validateSceneDefinition(data: unknown): SceneDefinition {
   const cutoutIds = new Set<string>();
   const cutouts: ForegroundCutout[] = data["cutouts"].map((raw, idx) => {
     if (!isRecord(raw)) {
-      throw new Error(`Invalid Scene schema: cutouts[${idx}] must be an object`);
+      throw new Error(
+        `Invalid Scene schema: cutouts[${idx}] must be an object`,
+      );
     }
     const cutoutId = assertNonEmptyString(raw["id"], `cutouts[${idx}].id`);
     if (cutoutIds.has(cutoutId)) {
-      throw new Error(`Invalid Scene schema: duplicate cutout id "${cutoutId}"`);
+      throw new Error(
+        `Invalid Scene schema: duplicate cutout id "${cutoutId}"`,
+      );
     }
     cutoutIds.add(cutoutId);
 

@@ -39,7 +39,8 @@ export function createCelebrationController(
       const durationMs = 2300 + (i % 5) * 320;
       const driftPx = ((i % 7) - 3) * 28;
       piece.style.left = `${leftPct}%`;
-      piece.style.backgroundColor = CONFETTI_COLORS[i % CONFETTI_COLORS.length]!;
+      piece.style.backgroundColor =
+        CONFETTI_COLORS[i % CONFETTI_COLORS.length]!;
       piece.style.animationDelay = `${delayMs}ms`;
       piece.style.animationDuration = `${durationMs}ms`;
       piece.style.setProperty("--confetti-drift", `${driftPx}px`);
@@ -75,9 +76,13 @@ export function createCelebrationController(
     setFeedback("");
   }
 
-  async function shareResult(sceneTitle: string, totalTargets: number): Promise<void> {
+  async function shareResult(
+    sceneTitle: string,
+    totalTargets: number,
+  ): Promise<void> {
     const shareUrl =
-      window.location.protocol === "http:" || window.location.protocol === "https:"
+      window.location.protocol === "http:" ||
+      window.location.protocol === "https:"
         ? window.location.href
         : SHARE_SITE_URL;
 

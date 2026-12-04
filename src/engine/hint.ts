@@ -42,7 +42,10 @@ export interface HintController {
     nowMs: number,
     isTargetFound: (targetId: string) => boolean,
   ): HintSpotlight | null;
-  request(unfoundTargets: readonly TargetPlacement[], nowMs: number): HintResult;
+  request(
+    unfoundTargets: readonly TargetPlacement[],
+    nowMs: number,
+  ): HintResult;
   clearForTarget(targetId: string): void;
   reset(): void;
 }
@@ -50,7 +53,9 @@ export interface HintController {
 const DEFAULT_HINT_COOLDOWN_MS = 15_000;
 const DEFAULT_HINT_DURATION_MS = 4_000;
 
-export function createHintController(config: HintControllerConfig): HintController {
+export function createHintController(
+  config: HintControllerConfig,
+): HintController {
   const { sceneWidth, sceneHeight } = config;
   const cooldownMs = config.cooldownMs ?? DEFAULT_HINT_COOLDOWN_MS;
   const durationMs = config.durationMs ?? DEFAULT_HINT_DURATION_MS;
@@ -81,7 +86,10 @@ export function createHintController(config: HintControllerConfig): HintControll
     isTargetFound: (targetId: string) => boolean,
   ): HintSpotlight | null {
     if (!activeSpotlight) return null;
-    if (nowMs >= activeSpotlight.expiresAtMs || isTargetFound(activeSpotlight.targetId)) {
+    if (
+      nowMs >= activeSpotlight.expiresAtMs ||
+      isTargetFound(activeSpotlight.targetId)
+    ) {
       activeSpotlight = null;
       return null;
     }

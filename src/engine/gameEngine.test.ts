@@ -200,25 +200,48 @@ describe("createGameEngine", () => {
       viewportHeight: 800,
     });
 
-    expect(engine.getProgress()).toEqual({ found: 0, total: 8, isComplete: false });
+    expect(engine.getProgress()).toEqual({
+      found: 0,
+      total: 8,
+      isComplete: false,
+    });
 
-    const cupcakeScreen = camera.sceneToScreen(0.3 * scene.width, 0.75 * scene.height);
+    const cupcakeScreen = camera.sceneToScreen(
+      0.3 * scene.width,
+      0.75 * scene.height,
+    );
     const firstTap = engine.handleTap(cupcakeScreen.x, cupcakeScreen.y, camera);
 
     expect(firstTap.kind).toBe("hit");
     if (firstTap.kind === "hit") {
       expect(firstTap.target.id).toBe("cupcake-1");
-      expect(firstTap.progress).toEqual({ found: 1, total: 8, isComplete: false });
+      expect(firstTap.progress).toEqual({
+        found: 1,
+        total: 8,
+        isComplete: false,
+      });
       expect(firstTap.traySlotCompleted).toBe(true);
     }
     expect(engine.isTargetFound("cupcake-1")).toBe(true);
-    expect(engine.getProgress()).toEqual({ found: 1, total: 8, isComplete: false });
+    expect(engine.getProgress()).toEqual({
+      found: 1,
+      total: 8,
+      isComplete: false,
+    });
 
     // Tapping the same spot again treats it as a miss and does not re-count
     currentMs += 100;
-    const repeatTap = engine.handleTap(cupcakeScreen.x, cupcakeScreen.y, camera);
+    const repeatTap = engine.handleTap(
+      cupcakeScreen.x,
+      cupcakeScreen.y,
+      camera,
+    );
     expect(repeatTap.kind).toBe("miss");
-    expect(engine.getProgress()).toEqual({ found: 1, total: 8, isComplete: false });
+    expect(engine.getProgress()).toEqual({
+      found: 1,
+      total: 8,
+      isComplete: false,
+    });
 
     // Direct discoverTarget on an already-found or unknown Target is ignored
     expect(engine.discoverTarget("cupcake-1")).toEqual({ status: "ignored" });
@@ -357,16 +380,22 @@ describe("createGameEngine", () => {
     // Reload into a new engine with the same storage
     const session2 = createGameEngine({ scene, storage });
     expect(session2.resumedFromStorage).toBe(true);
-    expect(session2.getProgress()).toEqual({ found: 2, total: 8, isComplete: false });
+    expect(session2.getProgress()).toEqual({
+      found: 2,
+      total: 8,
+      isComplete: false,
+    });
     expect(session2.isTargetFound("cupcake-1")).toBe(true);
     expect(session2.isTargetFound("louise-1")).toBe(true);
 
     // Restored Targets start hidden (not re-playing pop/fade-out) and completed tray slots start collapsed
     expect(session2.getTargetRenderState("cupcake-1").visible).toBe(false);
-    expect(session2.getTraySlots().find((s) => s.id === "cupcake")?.status).toBe(
-      "collapsed",
-    );
-    expect(session2.getTraySlots().find((s) => s.id === "louise")?.remainingCount).toBe(2);
+    expect(
+      session2.getTraySlots().find((s) => s.id === "cupcake")?.status,
+    ).toBe("collapsed");
+    expect(
+      session2.getTraySlots().find((s) => s.id === "louise")?.remainingCount,
+    ).toBe(2);
 
     // Another Scene id starts fresh without colliding
     const otherScene = { ...scene, id: "sunny-garden" };
@@ -427,13 +456,19 @@ describe("createGameEngine", () => {
     engine.requestReset();
     expect(engine.confirmReset()).toBe(true);
     expect(engine.isResetPending()).toBe(false);
-    expect(engine.getProgress()).toEqual({ found: 0, total: 8, isComplete: false });
+    expect(engine.getProgress()).toEqual({
+      found: 0,
+      total: 8,
+      isComplete: false,
+    });
     expect(engine.isTargetFound("cupcake-1")).toBe(false);
     expect(engine.getTargetRenderState("cupcake-1").visible).toBe(true);
     expect(engine.getTraySlots().find((s) => s.id === "cupcake")?.status).toBe(
       "remaining",
     );
-    expect(engine.getTraySlots().find((s) => s.id === "louise")?.remainingCount).toBe(3);
+    expect(
+      engine.getTraySlots().find((s) => s.id === "louise")?.remainingCount,
+    ).toBe(3);
     expect(storage.data.has(storageKey)).toBe(false);
   });
 
@@ -576,7 +611,11 @@ describe("createGameEngine", () => {
     }
     currentMs += 1_000; // Past pop/fade-out animation
 
-    expect(engine.getProgress()).toEqual({ found: 8, total: 8, isComplete: true });
+    expect(engine.getProgress()).toEqual({
+      found: 8,
+      total: 8,
+      isComplete: true,
+    });
     expect(engine.isCompletionOverlayVisible()).toBe(true);
     expect(engine.isAdmireMode()).toBe(false);
     expect(engine.getTargetRenderState("cupcake-1").visible).toBe(false);
@@ -585,7 +624,11 @@ describe("createGameEngine", () => {
     expect(engine.enterAdmireMode()).toBe(true);
     expect(engine.isAdmireMode()).toBe(true);
     expect(engine.isCompletionOverlayVisible()).toBe(false);
-    expect(engine.getProgress()).toEqual({ found: 8, total: 8, isComplete: true });
+    expect(engine.getProgress()).toEqual({
+      found: 8,
+      total: 8,
+      isComplete: true,
+    });
     for (const target of scene.targets) {
       expect(engine.isTargetFound(target.id)).toBe(true);
       expect(engine.getTargetRenderState(target.id)).toEqual({
@@ -595,7 +638,9 @@ describe("createGameEngine", () => {
         removingProgress: null,
       });
     }
-    expect(JSON.parse(storage.data.get(storageKey)!).foundTargetIds).toHaveLength(8);
+    expect(
+      JSON.parse(storage.data.get(storageKey)!).foundTargetIds,
+    ).toHaveLength(8);
 
     // Toggle back to the completion overlay
     engine.exitAdmireMode();
@@ -606,7 +651,11 @@ describe("createGameEngine", () => {
 
     // Play again resets progress, storage, and completion/admire state cleanly
     engine.playAgain();
-    expect(engine.getProgress()).toEqual({ found: 0, total: 8, isComplete: false });
+    expect(engine.getProgress()).toEqual({
+      found: 0,
+      total: 8,
+      isComplete: false,
+    });
     expect(engine.isCompletionOverlayVisible()).toBe(false);
     expect(engine.isAdmireMode()).toBe(false);
     expect(engine.isWelcomeVisible()).toBe(false);

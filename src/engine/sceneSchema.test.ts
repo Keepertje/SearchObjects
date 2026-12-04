@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import indexManifestJson from "../../public/scenes/index.json";
 import villageBakerySceneJson from "../../public/scenes/village-bakery/scene.json";
-import {
-  validateSceneDefinition,
-  validateSceneIndex,
-} from "./sceneSchema.ts";
+import { validateSceneDefinition, validateSceneIndex } from "./sceneSchema.ts";
 
 function makeValidScene() {
   return {
@@ -89,7 +86,9 @@ describe("validateSceneIndex", () => {
 
     expect(manifest.defaultSceneId).toBe("village-bakery");
     expect(manifest.scenes).toHaveLength(1);
-    expect(manifest.scenes[0]?.manifestUrl).toBe("scenes/village-bakery/scene.json");
+    expect(manifest.scenes[0]?.manifestUrl).toBe(
+      "scenes/village-bakery/scene.json",
+    );
   });
 
   it("rejects a Scene index whose defaultSceneId is missing from scenes", () => {
@@ -120,7 +119,9 @@ describe("validateSceneDefinition", () => {
   it("rejects Target coordinates or dimensions outside 0.0-1.0", () => {
     const outOfRangeX = makeValidScene();
     outOfRangeX.targets[0]!.x = 1.2;
-    expect(() => validateSceneDefinition(outOfRangeX)).toThrow(/0\.0.*1\.0|normalized/i);
+    expect(() => validateSceneDefinition(outOfRangeX)).toThrow(
+      /0\.0.*1\.0|normalized/i,
+    );
 
     const zeroWidth = makeValidScene();
     zeroWidth.targets[0]!.width = 0;
@@ -128,7 +129,9 @@ describe("validateSceneDefinition", () => {
 
     const outOfRangeCutout = makeValidScene();
     outOfRangeCutout.cutouts[0]!.y = -0.1;
-    expect(() => validateSceneDefinition(outOfRangeCutout)).toThrow(/0\.0.*1\.0|normalized/i);
+    expect(() => validateSceneDefinition(outOfRangeCutout)).toThrow(
+      /0\.0.*1\.0|normalized/i,
+    );
   });
 
   it("rejects Targets referencing an unknown trayEntryId or mismatched tray counts", () => {
@@ -148,7 +151,9 @@ describe("validateSceneDefinition", () => {
 
     const duplicateTarget = makeValidScene();
     duplicateTarget.targets[1]!.id = "louise-1";
-    expect(() => validateSceneDefinition(duplicateTarget)).toThrow(/duplicate/i);
+    expect(() => validateSceneDefinition(duplicateTarget)).toThrow(
+      /duplicate/i,
+    );
   });
 
   it("validates the bundled public Scene index and village-bakery placeholder Scene", () => {

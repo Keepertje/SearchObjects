@@ -18,7 +18,10 @@ describe("createCameraEngine", () => {
     expect(engine.state.scale).toBeCloseTo(expectedMinScale, 6);
     expect(engine.state.maxScale).toBeCloseTo(expectedMinScale * 4, 6);
     expect(engine.state.offsetX).toBeCloseTo(0, 6);
-    expect(engine.state.offsetY).toBeCloseTo((844 - expectedDrawnHeight) / 2, 6);
+    expect(engine.state.offsetY).toBeCloseTo(
+      (844 - expectedDrawnHeight) / 2,
+      6,
+    );
 
     const centerScreen = engine.sceneToScreen(1536, 2048);
     expect(centerScreen.x).toBeCloseTo(195, 5);
@@ -184,13 +187,24 @@ describe("hitTestTargets", () => {
     // Centered at (0.5, 0.5) -> screen (300, 400)
     // With 44 CSS px minimum tap box, half-size is 22 CSS px -> hits at (321, 400), misses at (323, 400)
     const targets = [
-      { id: "egg-timer", x: 0.5, y: 0.5, width: 0.01, height: 0.01, found: false },
+      {
+        id: "egg-timer",
+        x: 0.5,
+        y: 0.5,
+        width: 0.01,
+        height: 0.01,
+        found: false,
+      },
     ];
 
-    const hitEdge = hitTestTargets(321, 400, targets, engine, { minTapSizeCssPx: 44 });
+    const hitEdge = hitTestTargets(321, 400, targets, engine, {
+      minTapSizeCssPx: 44,
+    });
     expect(hitEdge?.id).toBe("egg-timer");
 
-    const missOutside = hitTestTargets(323, 400, targets, engine, { minTapSizeCssPx: 44 });
+    const missOutside = hitTestTargets(323, 400, targets, engine, {
+      minTapSizeCssPx: 44,
+    });
     expect(missOutside).toBeNull();
   });
 
@@ -205,8 +219,22 @@ describe("hitTestTargets", () => {
     // cupcake centered at screen (300, 400), piping-bag centered at screen (318, 400)
     // Both 44px padded boxes cover x=307..311
     const targets = [
-      { id: "cupcake", x: 0.5, y: 0.5, width: 0.02, height: 0.02, found: false },
-      { id: "piping-bag", x: 0.53, y: 0.5, width: 0.02, height: 0.02, found: false },
+      {
+        id: "cupcake",
+        x: 0.5,
+        y: 0.5,
+        width: 0.02,
+        height: 0.02,
+        found: false,
+      },
+      {
+        id: "piping-bag",
+        x: 0.53,
+        y: 0.5,
+        width: 0.02,
+        height: 0.02,
+        found: false,
+      },
     ];
 
     // Tap at x=307 -> closer to cupcake (300) than piping-bag (318)

@@ -242,9 +242,7 @@ export function createGameEngine(config: GameEngineConfig): GameEngine {
 
     const p = elapsed / targetRemoveDurationMs;
     const scale =
-      p <= 0.3
-        ? 1 + 0.18 * (p / 0.3)
-        : 1.18 - 0.53 * ((p - 0.3) / 0.7);
+      p <= 0.3 ? 1 + 0.18 * (p / 0.3) : 1.18 - 0.53 * ((p - 0.3) / 0.7);
     const opacity =
       p <= 0.25 ? 1 : Math.max(0, 1 - Math.pow((p - 0.25) / 0.75, 1.4));
 
@@ -331,7 +329,13 @@ export function createGameEngine(config: GameEngineConfig): GameEngine {
     nowMs = clock(),
   ): TapOutcome {
     const unfound = scene.targets.filter((target) => !foundIds.has(target.id));
-    const hit = hitTestTargets(tapScreenX, tapScreenY, unfound, camera, options);
+    const hit = hitTestTargets(
+      tapScreenX,
+      tapScreenY,
+      unfound,
+      camera,
+      options,
+    );
     if (!hit) {
       return {
         kind: "miss",

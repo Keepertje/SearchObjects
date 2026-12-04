@@ -104,10 +104,14 @@ export function hitTestTargets<T extends HitTestableTarget>(
   tapScreenX: number,
   tapScreenY: number,
   targets: readonly T[],
-  camera: Pick<CameraEngine, "state" | "sceneWidth" | "sceneHeight" | "sceneToScreen">,
+  camera: Pick<
+    CameraEngine,
+    "state" | "sceneWidth" | "sceneHeight" | "sceneToScreen"
+  >,
   options: Partial<HitTestOptions> = DEFAULT_HIT_TEST_OPTIONS,
 ): T | null {
-  const minTapSizeCssPx = options.minTapSizeCssPx ?? DEFAULT_HIT_TEST_OPTIONS.minTapSizeCssPx;
+  const minTapSizeCssPx =
+    options.minTapSizeCssPx ?? DEFAULT_HIT_TEST_OPTIONS.minTapSizeCssPx;
 
   let bestTarget: T | null = null;
   let bestDistSq = Number.POSITIVE_INFINITY;
@@ -203,7 +207,11 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
   }
 
   function clampOffsets(): void {
-    const clamped = computeClampedOffsets(state.scale, state.offsetX, state.offsetY);
+    const clamped = computeClampedOffsets(
+      state.scale,
+      state.offsetX,
+      state.offsetY,
+    );
     state.offsetX = clamped.offsetX;
     state.offsetY = clamped.offsetY;
   }
@@ -284,7 +292,11 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
     const desiredCenterY = topInset + usableH / 2;
     const rawOffsetX = desiredCenterX - sceneX * targetScale;
     const rawOffsetY = desiredCenterY - sceneY * targetScale;
-    const clampedTarget = computeClampedOffsets(targetScale, rawOffsetX, rawOffsetY);
+    const clampedTarget = computeClampedOffsets(
+      targetScale,
+      rawOffsetX,
+      rawOffsetY,
+    );
 
     const durationMs = Math.max(0, options?.durationMs ?? 550);
     if (durationMs === 0) {
@@ -314,10 +326,14 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
   function tickAnimation(nowMs: number): boolean {
     if (!activeAnimation) return false;
     const anim = activeAnimation;
-    const rawT = Math.min(1, Math.max(0, (nowMs - anim.startMs) / anim.durationMs));
+    const rawT = Math.min(
+      1,
+      Math.max(0, (nowMs - anim.startMs) / anim.durationMs),
+    );
     const eased = 1 - Math.pow(1 - rawT, 3);
 
-    state.scale = anim.start.scale + (anim.target.scale - anim.start.scale) * eased;
+    state.scale =
+      anim.start.scale + (anim.target.scale - anim.start.scale) * eased;
     state.offsetX =
       anim.start.offsetX + (anim.target.offsetX - anim.start.offsetX) * eased;
     state.offsetY =
@@ -386,7 +402,11 @@ export function createCameraEngine(config: CameraConfig): CameraEngine {
       mode = "pinching";
       const g = getPinchGeometry();
       const factor = g.dist / pinchStartDist;
-      state.scale = clamp(pinchStartScale * factor, state.minScale, state.maxScale);
+      state.scale = clamp(
+        pinchStartScale * factor,
+        state.minScale,
+        state.maxScale,
+      );
       state.offsetX = g.midX - pinchSceneMidX * state.scale;
       state.offsetY = g.midY - pinchSceneMidY * state.scale;
       clampOffsets();

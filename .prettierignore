@@ -1,0 +1,9 @@
+dist/
+node_modules/
+public/
+art-masters/
+.venv-art/
+.agents/
+.husky/
+package-lock.json
+skills-lock.json

@@ -42,7 +42,10 @@ describe("shareGameResult", () => {
     // Web Share throws a non-abort error
     writeText.mockClear();
     const share = vi.fn().mockRejectedValue(new Error("NotAllowedError"));
-    const outcomeFallback = await shareGameResult(payload, { share, writeText });
+    const outcomeFallback = await shareGameResult(payload, {
+      share,
+      writeText,
+    });
     expect(outcomeFallback).toEqual({ status: "copied" });
     expect(writeText).toHaveBeenCalledTimes(1);
   });
