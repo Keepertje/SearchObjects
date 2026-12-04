@@ -1,8 +1,13 @@
 import "./styles.css";
 import { type GestureMode, createCameraEngine } from "./engine/camera.ts";
+import {
+  createDevOverlayState,
+  parseDevMode,
+} from "./engine/devOverlay.ts";
 import { type StorageAdapter, createGameEngine } from "./engine/gameEngine.ts";
 import { loadScene } from "./loader/sceneLoader.ts";
 import { createSceneRenderer } from "./renderer/sceneRenderer.ts";
+import { mountDevOverlayUi } from "./ui/devOverlay.ts";
 import { createHudController } from "./ui/hud.ts";
 
 function getRequiredElement<T extends HTMLElement>(id: string): T {
@@ -44,11 +49,20 @@ async function bootstrap(): Promise<void> {
     });
     setProgress(1, 1);
 
+    const devMode = parseDevMode(window.location.search);
+    const devActive = devMode.debug || devMode.edit;
+    const devOverlayState = devActive
+      ? createDevOverlayState(loadedScene.scene)
+      : null;
+
     const game = createGameEngine({
       scene: loadedScene.scene,
       storage: getBrowserStorage(),
       now: () => performance.now(),
     });
+    if (devMode.edit) {
+      game.dismissWelcome();
+    }
 
     const camera = createCameraEngine({
       sceneWidth: loadedScene.scene.width,
@@ -111,8 +125,18 @@ async function bootstrap(): Promise<void> {
       },
     });
 
-    const renderer = createSceneRenderer(canvas, loadedScene, camera, game);
+    const renderer = createSceneRenderer(
+      canvas,
+      loadedScene,
+      camera,
+      game,
+      devOverlayState ? { mode: devMode, state: devOverlayState } : undefined,
+    );
     renderer.resize(window.innerWidth, window.innerHeight);
+
+    const devOverlayUi = devOverlayState
+      ? mountDevOverlayUi(devMode, devOverlayState)
+      : null;
 
     const updateCursor = (mode: GestureMode): void => {
       canvas.classList.toggle("dragging", mode === "dragging");
@@ -152,6 +176,18 @@ async function bootstrap(): Promise<void> {
     canvas.addEventListener("pointerup", (event) => {
       const result = camera.onPointerUp(event.pointerId, event.clientX, event.clientY);
       updateCursor(result.mode);
+
+      if (result.tap && devMode.edit && devOverlayState && devOverlayUi) {
+        const picked = devOverlayState.hitTest(
+          result.tap.screenX,
+          result.tap.screenY,
+          camera,
+          { minTapSizeCssPx: 44 },
+        );
+        devOverlayState.select(picked);
+        devOverlayUi.sync();
+        return;
+      }
 
       if (result.tap && isGameplayTapAllowed()) {
         const nowMs = performance.now();

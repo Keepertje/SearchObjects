@@ -1,13 +1,21 @@
 import type { CameraEngine } from "../engine/camera.ts";
+import type { DevMode, DevOverlayState } from "../engine/devOverlay.ts";
 import type { GameEngine } from "../engine/gameEngine.ts";
 import type {
   ForegroundCutout,
+  SceneDefinition,
   ShadowPreset,
   TargetPlacement,
 } from "../engine/sceneSchema.ts";
 import type { LoadedScene } from "../loader/sceneLoader.ts";
 
 export const MAX_RENDER_DPR = 2;
+const MIN_TAP_SIZE_CSS_PX = 44;
+
+export interface DevOverlayRendererConfig {
+  mode: DevMode;
+  state: DevOverlayState;
+}
 
 export interface TapFeedback {
   kind: "hit" | "miss";
@@ -106,20 +114,8 @@ function applyShadowPreset(
   }
 }
 
-export function createSceneRenderer(
-  canvas: HTMLCanvasElement,
-  loadedScene: LoadedScene,
-  camera: CameraEngine,
-  game: Pick<GameEngine, "getTargetRenderState" | "getActiveHint">,
-): SceneRenderer {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    throw new Error("Could not acquire 2D canvas rendering context");
-  }
-  const context: CanvasRenderingContext2D = ctx;
-
-  const { scene, images } = loadedScene;
-  const layers: RenderLayer[] = [
+function buildSortedLayers(scene: SceneDefinition): RenderLayer[] {
+  return [
     ...scene.targets.map((target) => ({
       kind: "target" as const,
       zIndex: target.zIndex,
@@ -131,6 +127,141 @@ export function createSceneRenderer(
       cutout,
     })),
   ].sort((a, b) => a.zIndex - b.zIndex);
+}
+
+function drawOverlayLabel(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  color: string,
+): void {
+  ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+  const metrics = ctx.measureText(text);
+  const padX = 4;
+  const boxH = 14;
+  const boxW = metrics.width + padX * 2;
+  const top = y - boxH - 2;
+
+  ctx.fillStyle = "rgba(20, 15, 12, 0.82)";
+  ctx.fillRect(x, top, boxW, boxH);
+  ctx.fillStyle = color;
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + padX, top + boxH / 2 + 0.5);
+}
+
+function drawDevOverlay(
+  ctx: CanvasRenderingContext2D,
+  activeScene: SceneDefinition,
+  camera: CameraEngine,
+  devOverlay: DevOverlayRendererConfig,
+): void {
+  const selection = devOverlay.mode.edit ? devOverlay.state.getSelection() : null;
+
+  ctx.save();
+
+  // Draw Cutout bounding boxes (magenta/purple, or bright gold when selected)
+  for (const cutout of activeScene.cutouts) {
+    const isSelected =
+      selection?.kind === "cutout" && selection.id === cutout.id;
+    const center = camera.sceneToScreen(
+      cutout.x * activeScene.width,
+      cutout.y * activeScene.height,
+    );
+    const screenW = cutout.width * activeScene.width * camera.state.scale;
+    const screenH = cutout.height * activeScene.height * camera.state.scale;
+    const left = center.x - screenW / 2;
+    const top = center.y - screenH / 2;
+    const strokeColor = isSelected ? "#ffd700" : "#d966ff";
+
+    if (isSelected) {
+      ctx.fillStyle = "rgba(255, 215, 0, 0.14)";
+      ctx.fillRect(left, top, screenW, screenH);
+    }
+
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = isSelected ? 2.5 : 1.5;
+    ctx.setLineDash([]);
+    ctx.strokeRect(left, top, screenW, screenH);
+
+    // Center dot
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, isSelected ? 3.5 : 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawOverlayLabel(ctx, cutout.id, left, top, strokeColor);
+  }
+
+  // Draw Target actual bounding boxes, 44 CSS px padded tap boxes, center dots, and ID labels
+  for (const target of activeScene.targets) {
+    const isSelected =
+      selection?.kind === "target" && selection.id === target.id;
+    const center = camera.sceneToScreen(
+      target.x * activeScene.width,
+      target.y * activeScene.height,
+    );
+    const screenW = target.width * activeScene.width * camera.state.scale;
+    const screenH = target.height * activeScene.height * camera.state.scale;
+    const left = center.x - screenW / 2;
+    const top = center.y - screenH / 2;
+
+    const tapW = Math.max(screenW, MIN_TAP_SIZE_CSS_PX);
+    const tapH = Math.max(screenH, MIN_TAP_SIZE_CSS_PX);
+    const tapLeft = center.x - tapW / 2;
+    const tapTop = center.y - tapH / 2;
+
+    const strokeColor = isSelected ? "#ffd700" : "#38e8ff";
+
+    // Padded 44 CSS px tap box (dashed)
+    ctx.strokeStyle = isSelected
+      ? "rgba(255, 215, 0, 0.9)"
+      : "rgba(255, 196, 77, 0.85)";
+    ctx.lineWidth = isSelected ? 1.75 : 1.25;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(tapLeft, tapTop, tapW, tapH);
+
+    // Actual bounding box (solid)
+    if (isSelected) {
+      ctx.fillStyle = "rgba(255, 215, 0, 0.16)";
+      ctx.fillRect(left, top, screenW, screenH);
+    }
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = isSelected ? 2.5 : 1.5;
+    ctx.setLineDash([]);
+    ctx.strokeRect(left, top, screenW, screenH);
+
+    // Center dot
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, isSelected ? 3.5 : 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawOverlayLabel(ctx, target.id, left, top, strokeColor);
+  }
+
+  ctx.restore();
+}
+
+export function createSceneRenderer(
+  canvas: HTMLCanvasElement,
+  loadedScene: LoadedScene,
+  camera: CameraEngine,
+  game: Pick<GameEngine, "getTargetRenderState" | "getActiveHint">,
+  devOverlay?: DevOverlayRendererConfig,
+): SceneRenderer {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Could not acquire 2D canvas rendering context");
+  }
+  const context: CanvasRenderingContext2D = ctx;
+
+  const { scene, images } = loadedScene;
+  const staticLayers = buildSortedLayers(scene);
+  const devActive = Boolean(
+    devOverlay && (devOverlay.mode.debug || devOverlay.mode.edit),
+  );
+  const devEdit = Boolean(devOverlay && devOverlay.mode.edit);
 
   let cssWidth = 1;
   let cssHeight = 1;
@@ -162,21 +293,27 @@ export function createSceneRenderer(
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     context.clearRect(0, 0, cssWidth, cssHeight);
 
+    const activeScene =
+      devEdit && devOverlay ? devOverlay.state.getScene() : scene;
+    const layers = devEdit ? buildSortedLayers(activeScene) : staticLayers;
+
     context.save();
     context.translate(camera.state.offsetX, camera.state.offsetY);
     context.scale(camera.state.scale, camera.state.scale);
 
     // 1. Background 3:4 Scene
-    const bg = images.get(scene.background);
+    const bg = images.get(activeScene.background);
     if (bg) {
-      context.drawImage(bg, 0, 0, scene.width, scene.height);
+      context.drawImage(bg, 0, 0, activeScene.width, activeScene.height);
     }
 
     // 2. Layered Target sprites and foreground cutouts sorted by zIndex
     for (const layer of layers) {
       let renderState = null;
       if (layer.kind === "target") {
-        renderState = game.getTargetRenderState(layer.target.id, nowMs);
+        renderState = devEdit
+          ? { visible: true, opacity: 1, scale: 1, removingProgress: null }
+          : game.getTargetRenderState(layer.target.id, nowMs);
         if (!renderState.visible) continue;
       }
 
@@ -184,10 +321,10 @@ export function createSceneRenderer(
       const sprite = images.get(placement.sprite);
       if (!sprite) continue;
 
-      const cx = placement.x * scene.width;
-      const cy = placement.y * scene.height;
-      const w = placement.width * scene.width;
-      const h = placement.height * scene.height;
+      const cx = placement.x * activeScene.width;
+      const cy = placement.y * activeScene.height;
+      const w = placement.width * activeScene.width;
+      const h = placement.height * activeScene.height;
 
       context.save();
       context.translate(cx, cy);
@@ -308,6 +445,10 @@ export function createSceneRenderer(
     }
 
     context.restore();
+
+    if (devActive && devOverlay) {
+      drawDevOverlay(context, activeScene, camera, devOverlay);
+    }
   }
 
   return {
