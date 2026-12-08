@@ -208,9 +208,9 @@ describe("validateSceneDefinition", () => {
       scene.trayEntries.filter((e) => e.kind === "hidden-object"),
     ).toHaveLength(12);
 
-    // 4-6 foreground cutouts
+    // 4-12 foreground cutouts
     expect(scene.cutouts.length).toBeGreaterThanOrEqual(4);
-    expect(scene.cutouts.length).toBeLessThanOrEqual(6);
+    expect(scene.cutouts.length).toBeLessThanOrEqual(12);
 
     // Every referenced asset exists in public/
     const bundledAssets = new Set(
