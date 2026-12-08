@@ -34,11 +34,14 @@ class CutoutSpec:
 
 
 DEFAULT_VILLAGE_BAKERY_CUTOUTS: tuple[CutoutSpec, ...] = (
-    CutoutSpec(name="flour-sack", box=(302, 452, 400, 548)),
-    CutoutSpec(name="bread-basket", box=(88, 792, 196, 896)),
-    CutoutSpec(name="cake-boxes", box=(184, 845, 290, 956)),
-    CutoutSpec(name="jam-jars", box=(650, 250, 778, 355)),
-    CutoutSpec(name="pastry-basket", box=(212, 698, 290, 760)),
+    CutoutSpec(name="bread-basket", box=(82, 700, 258, 976)),
+    CutoutSpec(name="cake-boxes", box=(0, 690, 96, 880)),
+    CutoutSpec(name="flour-sack", box=(406, 796, 604, 946)),
+    CutoutSpec(name="step-stool", box=(598, 804, 784, 1020)),
+    CutoutSpec(name="open-drawer", box=(396, 582, 672, 750)),
+    CutoutSpec(name="mixing-bowl", box=(284, 408, 410, 526)),
+    CutoutSpec(name="jam-jars", box=(200, 64, 308, 160)),
+    CutoutSpec(name="cash-register", box=(750, 454, 896, 666)),
 )
 
 
@@ -179,7 +182,7 @@ def process_scene_bundle(
     output_dir: Path,
     cutout_specs: tuple[CutoutSpec, ...] | list[CutoutSpec] = DEFAULT_VILLAGE_BAKERY_CUTOUTS,
     remove_bg_fn: Callable[[Image.Image], Image.Image] | None = None,
-    bg_quality: int = 80,
+    bg_quality: int = 66,
     sprite_quality: int = 85,
     thumb_quality: int = 85,
     celebration_quality: int = 84,
@@ -274,7 +277,7 @@ def main() -> None:
     parser.add_argument("--masters", type=Path, default=Path("art-masters/village-bakery"))
     parser.add_argument("--output", type=Path, default=Path("public/scenes/village-bakery"))
     parser.add_argument("--model", type=str, default="birefnet-general-lite")
-    parser.add_argument("--bg-quality", type=int, default=80)
+    parser.add_argument("--bg-quality", type=int, default=66)
     parser.add_argument("--sprite-quality", type=int, default=85)
     parser.add_argument("--thumb-quality", type=int, default=85)
     parser.add_argument("--celebration-quality", type=int, default=84)
